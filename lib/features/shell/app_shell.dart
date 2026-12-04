@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/models/organization.dart';
+import '../../core/network/api_client.dart';
+import '../../core/network/workspace_api.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/brand_mark.dart';
 import '../dashboard/dashboard_screen.dart';
@@ -20,6 +22,8 @@ class AppShell extends StatefulWidget {
     required this.organization,
     required this.onSignOut,
     required this.onUnauthorized,
+    required this.onRefreshOrganizations,
+    required this.onWorkspaceChanged,
     this.onSelectOrganization,
   });
 
@@ -29,6 +33,8 @@ class AppShell extends StatefulWidget {
   final Organization organization;
   final VoidCallback onSignOut;
   final VoidCallback onUnauthorized;
+  final VoidCallback onRefreshOrganizations;
+  final VoidCallback onWorkspaceChanged;
   final VoidCallback? onSelectOrganization;
 
   @override
@@ -36,6 +42,7 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell> {
+  final _api = WorkspaceApi(ApiClient());
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   int _selected = 0;
   final Set<int> _visited = {0};
@@ -87,12 +94,14 @@ class _AppShellState extends State<AppShell> {
           key: ValueKey(organizationId),
           token: widget.token,
           organizationId: organizationId,
+          role: widget.organization.role,
         );
       case 4:
         return ReportsScreen(
           key: ValueKey(organizationId),
           token: widget.token,
           organizationId: organizationId,
+          role: widget.organization.role,
         );
       case 5:
         return UsersScreen(
@@ -101,11 +110,14 @@ class _AppShellState extends State<AppShell> {
           email: widget.email,
           organizationId: organizationId,
           role: widget.organization.role,
+          organizationName: widget.organization.name,
+          onWorkspaceChanged: widget.onWorkspaceChanged,
         );
       case 6:
         return SettingsScreen(
           key: ValueKey(organizationId),
           token: widget.token,
+          onAccountDeleted: widget.onSignOut,
         );
       default:
         return const SizedBox.shrink();
@@ -118,6 +130,109 @@ class _AppShellState extends State<AppShell> {
       return;
     }
     _select(index);
+  }
+
+  Future<void> _invitations() async {
+    try {
+      final invitations = await _api.invitations(widget.token, widget.email);
+      if (!mounted) return;
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        builder: (context) => SafeArea(
+          child: SizedBox(
+            height: MediaQuery.sizeOf(context).height * .7,
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                Text(
+                  'Invitations',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 10),
+                if (invitations.isEmpty)
+                  const Text(
+                    'No pending invitations.',
+                    style: TextStyle(color: AppColors.muted),
+                  ),
+                for (final invitation in invitations)
+                  Card(
+                    child: ListTile(
+                      title: Text(
+                        '${invitation['organization_name'] ?? 'Organization'}',
+                      ),
+                      subtitle: Text(
+                        '${invitation['role'] ?? 'staff'} · invited by ${invitation['invited_by_email'] ?? 'organization owner'}',
+                      ),
+                      trailing: Wrap(
+                        children: [
+                          IconButton(
+                            tooltip: 'Decline invitation',
+                            onPressed: () =>
+                                _respondInvitation(invitation, false, context),
+                            icon: const Icon(Icons.close),
+                          ),
+                          IconButton(
+                            tooltip: 'Accept invitation',
+                            onPressed: () =>
+                                _respondInvitation(invitation, true, context),
+                            icon: const Icon(
+                              Icons.check,
+                              color: AppColors.success,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+    } on ApiException catch (error) {
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(error.message),
+            backgroundColor: AppColors.danger,
+          ),
+        );
+    }
+  }
+
+  Future<void> _respondInvitation(
+    Map<String, dynamic> invitation,
+    bool accept,
+    BuildContext sheetContext,
+  ) async {
+    try {
+      await _api.respondToInvitation(
+        widget.token,
+        int.parse('${invitation['invitation_id']}'),
+        widget.email,
+        accept,
+      );
+      if (sheetContext.mounted) Navigator.pop(sheetContext);
+      widget.onRefreshOrganizations();
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              accept ? 'Invitation accepted.' : 'Invitation declined.',
+            ),
+            backgroundColor: AppColors.success,
+          ),
+        );
+    } on ApiException catch (error) {
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(error.message),
+            backgroundColor: AppColors.danger,
+          ),
+        );
+    }
   }
 
   @override
@@ -138,6 +253,11 @@ class _AppShellState extends State<AppShell> {
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: 'Invitations',
+            onPressed: _invitations,
+            icon: const Icon(Icons.notifications_outlined),
+          ),
           if (widget.onSelectOrganization != null)
             IconButton(
               tooltip: 'Switch organization',
@@ -194,6 +314,10 @@ class _AppShellState extends State<AppShell> {
                   itemCount: _items.length,
                   itemBuilder: (context, index) {
                     final item = _items[index];
+                    if (widget.organization.role == 'staff' &&
+                        (item.label == 'Reports' || item.label == 'Settings')) {
+                      return const SizedBox.shrink();
+                    }
                     final active = _selected == index;
                     return Padding(
                       padding: const EdgeInsets.symmetric(vertical: 3),

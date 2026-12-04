@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/workspace_api.dart';
 import '../../core/theme/app_theme.dart';
-import '../../core/widgets/section_card.dart';
+import 'users_page.dart';
 
 class UsersScreen extends StatefulWidget {
   const UsersScreen({
@@ -12,8 +12,12 @@ class UsersScreen extends StatefulWidget {
     required this.email,
     required this.organizationId,
     required this.role,
+    required this.organizationName,
+    required this.onWorkspaceChanged,
   });
   final String token, email, role;
+  final String organizationName;
+  final VoidCallback onWorkspaceChanged;
   final int organizationId;
   @override
   State<UsersScreen> createState() => _UsersScreenState();
@@ -29,11 +33,9 @@ class _UsersScreenState extends State<UsersScreen> {
     _load();
   }
 
-  void _load() => _members = _api.members(
-    widget.token,
-    widget.email,
-    widget.organizationId,
-  );
+  void _load() => _members = widget.role == 'staff'
+      ? Future.value(const <Map<String, dynamic>>[])
+      : _api.members(widget.token, widget.email, widget.organizationId);
 
   Future<void> _invite() async {
     final email = TextEditingController();
@@ -52,22 +54,27 @@ class _UsersScreenState extends State<UsersScreen> {
                 TextFormField(
                   controller: email,
                   keyboardType: TextInputType.emailAddress,
-                  decoration: const InputDecoration(labelText: 'Gmail address'),
+                  decoration: const InputDecoration(labelText: 'Email address'),
                   validator: (value) =>
                       value == null ||
-                          !RegExp(
-                            r'^[^@\s]+@gmail\.com$',
-                            caseSensitive: false,
-                          ).hasMatch(value.trim())
-                      ? 'Enter a Gmail address.'
+                          !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+                              .hasMatch(value.trim())
+                      ? 'Enter a valid email address.'
                       : null,
                 ),
                 DropdownButtonFormField<String>(
                   initialValue: role,
                   decoration: const InputDecoration(labelText: 'Role'),
-                  items: const [
-                    DropdownMenuItem(value: 'staff', child: Text('Staff')),
-                    DropdownMenuItem(value: 'manager', child: Text('Manager')),
+                  items: [
+                    const DropdownMenuItem(
+                      value: 'staff',
+                      child: Text('Staff'),
+                    ),
+                    if (widget.role == 'owner')
+                      const DropdownMenuItem(
+                        value: 'manager',
+                        child: Text('Manager'),
+                      ),
                   ],
                   onChanged: (value) {
                     if (value != null) update(() => role = value);
@@ -112,6 +119,228 @@ class _UsersScreenState extends State<UsersScreen> {
     }
   }
 
+  Future<void> _remove(Map<String, dynamic> member) async {
+    final memberEmail = member['email']?.toString() ?? '';
+    if (memberEmail.isEmpty) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Remove team member?'),
+        content: Text('Remove $memberEmail from this organization?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await _api.removeMember(
+        widget.token,
+        widget.email,
+        widget.organizationId,
+        memberEmail,
+      );
+      if (mounted) {
+        setState(_load);
+        _notice('Member removed.');
+      }
+    } on ApiException catch (e) {
+      if (mounted) _notice(e.message, error: true);
+    }
+  }
+
+  Future<void> _changeRole(Map<String, dynamic> member, String role) async {
+    final memberEmail = member['email']?.toString() ?? '';
+    if (memberEmail.isEmpty || widget.role != 'owner') return;
+    try {
+      await _api.changeMemberRole(
+        widget.token,
+        widget.email,
+        widget.organizationId,
+        memberEmail,
+        role,
+      );
+      if (mounted) {
+        setState(_load);
+        _notice('Member role updated.');
+      }
+    } on ApiException catch (error) {
+      if (mounted) _notice(error.message, error: true);
+    }
+  }
+
+  bool _canRemove(Map<String, dynamic> member) {
+    if (member['email']?.toString() == widget.email) return false;
+    final targetRole = member['role']?.toString();
+    if (widget.role == 'owner') return targetRole != 'owner';
+    return widget.role == 'manager' && targetRole == 'staff';
+  }
+
+  Future<void> _leave() async {
+    if (widget.role == 'owner') {
+      _notice(
+        'Transfer ownership before leaving this organization.',
+        error: true,
+      );
+      return;
+    }
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Leave organization?'),
+        content: Text(
+          'Leave ${widget.organizationName}? You will lose access to its inventory.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Leave'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      await _api.leaveOrganization(
+        widget.token,
+        widget.organizationId,
+        widget.email,
+      );
+      widget.onWorkspaceChanged();
+    } on ApiException catch (error) {
+      if (mounted) _notice(error.message, error: true);
+    }
+  }
+
+  Future<void> _renameOrganization() async {
+    final name = TextEditingController(text: widget.organizationName);
+    final updated = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Rename organization'),
+        content: TextField(
+          controller: name,
+          decoration: const InputDecoration(labelText: 'Organization name'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, name.text.trim()),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    name.dispose();
+    if (updated == null || updated.isEmpty || !mounted) return;
+    try {
+      await _api.updateOrganization(
+        widget.token,
+        widget.organizationId,
+        widget.email,
+        updated,
+      );
+      widget.onWorkspaceChanged();
+    } on ApiException catch (error) {
+      if (mounted) _notice(error.message, error: true);
+    }
+  }
+
+  Future<void> _transferOwnership() async {
+    final email = TextEditingController();
+    final target = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Transfer ownership'),
+        content: TextField(
+          controller: email,
+          keyboardType: TextInputType.emailAddress,
+          decoration: const InputDecoration(labelText: 'Current member email'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, email.text.trim()),
+            child: const Text('Transfer'),
+          ),
+        ],
+      ),
+    );
+    email.dispose();
+    if (target == null || target.isEmpty || !mounted) return;
+    try {
+      await _api.transferOwnership(
+        widget.token,
+        widget.organizationId,
+        widget.email,
+        target,
+      );
+      widget.onWorkspaceChanged();
+    } on ApiException catch (error) {
+      if (mounted) _notice(error.message, error: true);
+    }
+  }
+
+  Future<void> _deleteOrganization() async {
+    final confirmation = TextEditingController();
+    final phrase = 'DELETE ${widget.organizationName}';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete organization?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'This permanently removes ${widget.organizationName} and its access. Type "$phrase" to confirm.',
+            ),
+            TextField(controller: confirmation),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () =>
+                Navigator.pop(context, confirmation.text == phrase),
+            child: const Text('Delete organization'),
+          ),
+        ],
+      ),
+    );
+    confirmation.dispose();
+    if (ok != true || !mounted) return;
+    try {
+      await _api.deleteOrganization(
+        widget.token,
+        widget.organizationId,
+        widget.email,
+      );
+      widget.onWorkspaceChanged();
+    } on ApiException catch (error) {
+      if (mounted) _notice(error.message, error: true);
+    }
+  }
+
   void _notice(String text, {bool error = false}) =>
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -121,137 +350,19 @@ class _UsersScreenState extends State<UsersScreen> {
       );
 
   @override
-  Widget build(
-    BuildContext context,
-  ) => FutureBuilder<List<Map<String, dynamic>>>(
-    future: _members,
-    builder: (context, snapshot) => RefreshIndicator(
-      onRefresh: () async => setState(_load),
-      child: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Users',
-                      style: Theme.of(context).textTheme.headlineSmall,
-                    ),
-                    const SizedBox(height: 4),
-                    const Text(
-                      'Organization members and invitations',
-                      style: TextStyle(color: AppColors.muted, fontSize: 12),
-                    ),
-                  ],
-                ),
-              ),
-              if (_canInvite)
-                IconButton.filled(
-                  onPressed: _invite,
-                  tooltip: 'Invite user',
-                  icon: const Icon(Icons.person_add_alt_1),
-                ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          if (snapshot.hasError)
-            SectionCard(
-              child: Column(
-                children: [
-                  Text(
-                    snapshot.error.toString(),
-                    style: const TextStyle(color: AppColors.danger),
-                  ),
-                  TextButton(
-                    onPressed: () => setState(_load),
-                    child: const Text('Retry'),
-                  ),
-                ],
-              ),
-            ),
-          if (snapshot.connectionState == ConnectionState.waiting)
-            const Padding(
-              padding: EdgeInsets.all(32),
-              child: Center(child: CircularProgressIndicator()),
-            ),
-          if (snapshot.hasData && snapshot.data!.isEmpty)
-            const SectionCard(
-              child: Text(
-                'No members found.',
-                style: TextStyle(color: AppColors.muted),
-              ),
-            ),
-          for (final member in snapshot.data ?? const <Map<String, dynamic>>[])
-            Padding(
-              padding: const EdgeInsets.only(bottom: 9),
-              child: SectionCard(
-                child: Row(
-                  children: [
-                    CircleAvatar(
-                      radius: 19,
-                      backgroundColor: AppColors.accentSoft,
-                      child: Text(
-                        (member['full_name']?.toString().isNotEmpty ?? false)
-                            ? member['full_name'].toString()[0].toUpperCase()
-                            : '?',
-                        style: const TextStyle(
-                          color: AppColors.accent,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 11),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            member['full_name']?.toString() ?? 'Member',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w600,
-                              fontSize: 12,
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            member['email']?.toString() ?? '',
-                            style: const TextStyle(
-                              color: AppColors.muted,
-                              fontSize: 10,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text(
-                          member['role']?.toString() ?? '',
-                          style: const TextStyle(
-                            color: AppColors.accent,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        Text(
-                          member['status']?.toString() ?? '',
-                          style: const TextStyle(
-                            color: AppColors.muted,
-                            fontSize: 10,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-        ],
-      ),
-    ),
+  Widget build(BuildContext context) => UsersPage(
+    members: _members,
+    role: widget.role,
+    email: widget.email,
+    canInvite: _canInvite,
+    onRefresh: () async => setState(_load),
+    onRenameOrganization: _renameOrganization,
+    onTransferOwnership: _transferOwnership,
+    onDeleteOrganization: _deleteOrganization,
+    onInvite: _invite,
+    onLeave: _leave,
+    onChangeRole: _changeRole,
+    canRemove: _canRemove,
+    onRemove: _remove,
   );
 }

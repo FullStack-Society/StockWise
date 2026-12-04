@@ -6,7 +6,7 @@ import '../core/network/session_store.dart';
 import '../core/theme/app_theme.dart';
 import '../features/auth/auth_service.dart';
 import '../features/auth/organization_screen.dart';
-import '../features/auth/sign_in_screen.dart';
+import '../features/auth/login_screen.dart';
 import '../features/shell/app_shell.dart';
 
 class AuthGate extends StatefulWidget {
@@ -133,6 +133,25 @@ class _AuthGateState extends State<AuthGate> {
     }
   }
 
+  Future<void> _refreshOrganizations() async {
+    try {
+      final organizations = await _auth.organizations(_token!, _email!);
+      if (mounted) setState(() => _organizations = organizations);
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    }
+  }
+
+  Future<void> _workspaceChanged() async {
+    await _store.saveOrganizationId(-1);
+    if (mounted)
+      setState(() {
+        _organization = null;
+        _loading = true;
+      });
+    await _loadOrganizations();
+  }
+
   Future<void> _signOut() async {
     await _store.clearSession();
     if (mounted) {
@@ -196,7 +215,7 @@ class _AuthGateState extends State<AuthGate> {
       );
     }
     if (_token == null) {
-      return SignInScreen(authService: _auth, onSignedIn: _onSignedIn);
+      return LoginScreen(authService: _auth, onSignedIn: _onSignedIn);
     }
     if (_organization == null) {
       return OrganizationScreen(
@@ -218,6 +237,8 @@ class _AuthGateState extends State<AuthGate> {
           ? () => setState(() => _organization = null)
           : null,
       onUnauthorized: _signOut,
+      onRefreshOrganizations: _refreshOrganizations,
+      onWorkspaceChanged: _workspaceChanged,
     );
   }
 }

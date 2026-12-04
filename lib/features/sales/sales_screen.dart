@@ -3,16 +3,18 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/workspace_api.dart';
 import '../../core/theme/app_theme.dart';
-import '../../core/widgets/section_card.dart';
+import 'sales_page.dart';
 
 class SalesScreen extends StatefulWidget {
   const SalesScreen({
     super.key,
     required this.token,
     required this.organizationId,
+    required this.role,
   });
   final String token;
   final int organizationId;
+  final String role;
   @override
   State<SalesScreen> createState() => _SalesScreenState();
 }
@@ -20,20 +22,96 @@ class SalesScreen extends StatefulWidget {
 class _SalesScreenState extends State<SalesScreen> {
   final _api = WorkspaceApi(ApiClient());
   late Future<List<Map<String, dynamic>>> _products;
+  late Future<String?> _merchantQr;
+  late Future<List<Map<String, dynamic>>> _movements;
   final Map<int, int> _cart = {};
   String _payment = 'cash';
+  String _search = '';
+  bool _externalPaymentConfirmed = false;
   bool _checkingOut = false;
   @override
   void initState() {
     super.initState();
     _load();
+    _merchantQr = _api.merchantQr(widget.token, widget.organizationId);
+    _movements = _api.inventoryMovements(widget.token, widget.organizationId);
   }
 
   void _load() =>
       _products = _api.inventory(widget.token, widget.organizationId);
   int _int(dynamic value) => int.tryParse(value?.toString() ?? '') ?? 0;
-  double _double(dynamic value) =>
-      double.tryParse(value?.toString() ?? '') ?? 0;
+
+  Future<void> _configureQr() async {
+    if (widget.role != 'owner' && widget.role != 'manager') return;
+    try {
+      final existingQr = await _merchantQr;
+      if (!mounted) return;
+
+      final controller = TextEditingController(text: existingQr ?? '');
+      try {
+        final value = await showDialog<String>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Merchant payment QR'),
+            content: TextField(
+              controller: controller,
+              minLines: 3,
+              maxLines: 7,
+              decoration: const InputDecoration(
+                labelText: 'Image data URL',
+                hintText: 'data:image/png;base64,...',
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cancel'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(context, ''),
+                child: const Text('Remove QR'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, controller.text.trim()),
+                child: const Text('Save QR'),
+              ),
+            ],
+          ),
+        );
+        if (value == null || !mounted) return;
+
+        await _api.updateMerchantQr(
+          widget.token,
+          widget.organizationId,
+          value.isEmpty ? null : value,
+        );
+        if (!mounted) return;
+        setState(
+          () => _merchantQr = _api.merchantQr(
+            widget.token,
+            widget.organizationId,
+          ),
+        );
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Merchant QR saved.'),
+            backgroundColor: AppColors.success,
+          ),
+        );
+      } finally {
+        controller.dispose();
+      }
+    } on ApiException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(error.message),
+            backgroundColor: AppColors.danger,
+          ),
+        );
+      }
+    }
+  }
 
   Future<void> _checkout() async {
     final items = _cart.entries
@@ -57,6 +135,10 @@ class _SalesScreenState extends State<SalesScreen> {
         _cart.clear();
         _checkingOut = false;
         _load();
+        _movements = _api.inventoryMovements(
+          widget.token,
+          widget.organizationId,
+        );
       });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -78,188 +160,47 @@ class _SalesScreenState extends State<SalesScreen> {
   }
 
   @override
-  Widget build(
-    BuildContext context,
-  ) => FutureBuilder<List<Map<String, dynamic>>>(
-    future: _products,
-    builder: (context, snapshot) => RefreshIndicator(
-      onRefresh: () async => setState(_load),
-      child: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Text('Sales', style: Theme.of(context).textTheme.headlineSmall),
-          const SizedBox(height: 4),
-          const Text(
-            'Select products and record a checkout.',
-            style: TextStyle(color: AppColors.muted, fontSize: 12),
+  Widget build(BuildContext context) => SalesPage(
+    products: _products,
+    merchantQr: _merchantQr,
+    movements: _movements,
+    role: widget.role,
+    cart: _cart,
+    payment: _payment,
+    search: _search,
+    externalPaymentConfirmed: _externalPaymentConfirmed,
+    checkingOut: _checkingOut,
+    onRefresh: () async => setState(() {
+      _load();
+      _movements = _api.inventoryMovements(widget.token, widget.organizationId);
+    }),
+    onConfigureQr: _configureQr,
+    onSearchChanged: (value) => setState(() => _search = value),
+    onDecrease: (id) => setState(() {
+      if ((_cart[id] ?? 0) <= 1) {
+        _cart.remove(id);
+      } else {
+        _cart[id] = _cart[id]! - 1;
+      }
+    }),
+    onPaymentChanged: (value) => setState(() {
+      _payment = value;
+      _externalPaymentConfirmed = false;
+    }),
+    onExternalPaymentConfirmed: (value) =>
+        setState(() => _externalPaymentConfirmed = value),
+    onCheckout: _checkout,
+    onAddProduct: (product) {
+      final id = _int(product['product_id']);
+      if ((_cart[id] ?? 0) >= _int(product['quantity'])) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Sale quantity cannot exceed available stock.'),
           ),
-          const SizedBox(height: 14),
-          SectionCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const SectionHeading('Current sale'),
-                const SizedBox(height: 10),
-                if (_cart.isEmpty)
-                  const Text(
-                    'Your sale is empty.',
-                    style: TextStyle(color: AppColors.muted, fontSize: 12),
-                  ),
-                for (final entry in _cart.entries) ...[
-                  Builder(
-                    builder: (context) {
-                      Map<String, dynamic>? product;
-                      for (final row
-                          in snapshot.data ?? const <Map<String, dynamic>>[]) {
-                        if (_int(row['product_id']) == entry.key) {
-                          product = row;
-                          break;
-                        }
-                      }
-                      if (product == null) return const SizedBox.shrink();
-                      return Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 5),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                product['product_name']?.toString() ??
-                                    'Product',
-                                style: const TextStyle(fontSize: 12),
-                              ),
-                            ),
-                            Text(
-                              '${entry.value} × ₱${_double(product['price']).toStringAsFixed(2)}',
-                              style: const TextStyle(fontSize: 12),
-                            ),
-                            IconButton(
-                              visualDensity: VisualDensity.compact,
-                              onPressed: () => setState(() {
-                                if (entry.value <= 1) {
-                                  _cart.remove(entry.key);
-                                } else {
-                                  _cart[entry.key] = entry.value - 1;
-                                }
-                              }),
-                              icon: const Icon(
-                                Icons.remove_circle_outline,
-                                color: AppColors.accent,
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    },
-                  ),
-                ],
-                const SizedBox(height: 8),
-                DropdownButtonFormField<String>(
-                  initialValue: _payment,
-                  decoration: const InputDecoration(
-                    labelText: 'Payment method',
-                  ),
-                  items: const [
-                    DropdownMenuItem(value: 'cash', child: Text('Cash')),
-                    DropdownMenuItem(value: 'card', child: Text('Card')),
-                    DropdownMenuItem(value: 'qr', child: Text('QR payment')),
-                  ],
-                  onChanged: (value) {
-                    if (value != null) setState(() => _payment = value);
-                  },
-                ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed:
-                        _cart.isEmpty || _checkingOut || !snapshot.hasData
-                        ? null
-                        : _checkout,
-                    icon: _checkingOut
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.point_of_sale, size: 17),
-                    label: const Text('Complete sale'),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-          const SectionHeading('Available products'),
-          const SizedBox(height: 8),
-          if (snapshot.hasError)
-            SectionCard(
-              child: Text(
-                snapshot.error.toString(),
-                style: const TextStyle(color: AppColors.danger),
-              ),
-            ),
-          if (snapshot.connectionState == ConnectionState.waiting)
-            const Padding(
-              padding: EdgeInsets.all(28),
-              child: Center(child: CircularProgressIndicator()),
-            ),
-          for (final product in snapshot.data ?? const <Map<String, dynamic>>[])
-            if (_int(product['quantity']) > 0)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: SectionCard(
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              product['product_name']?.toString() ?? 'Product',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            Text(
-                              '${product['sku'] ?? ''} · ${product['quantity']} in stock',
-                              style: const TextStyle(
-                                color: AppColors.muted,
-                                fontSize: 10,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Text(
-                        '₱${_double(product['price']).toStringAsFixed(2)}',
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      const SizedBox(width: 8),
-                      IconButton.filledTonal(
-                        tooltip: 'Add to sale',
-                        onPressed: () {
-                          final id = _int(product['product_id']);
-                          if ((_cart[id] ?? 0) >= _int(product['quantity'])) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  'Sale quantity cannot exceed available stock.',
-                                ),
-                              ),
-                            );
-                            return;
-                          }
-                          setState(() => _cart[id] = (_cart[id] ?? 0) + 1);
-                        },
-                        icon: const Icon(Icons.add),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-        ],
-      ),
-    ),
+        );
+        return;
+      }
+      setState(() => _cart[id] = (_cart[id] ?? 0) + 1);
+    },
   );
 }

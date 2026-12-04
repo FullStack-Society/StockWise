@@ -126,3 +126,23 @@ HTTP for local development only. Use HTTPS for the Render deployment.
 - `lib/features/settings`: profile and inventory defaults
 - `lib/core/network/workspace_api.dart`: authenticated feature API calls
 >>>>>>> 0e01afd (Mobile StockWise Application)
+# Google sign-in configuration
+
+Google sign-in requires OAuth clients for the mobile application. Set the web
+OAuth client ID used by the API as `GOOGLE_SERVER_CLIENT_ID`. On iOS, also set
+the iOS OAuth client ID as `GOOGLE_IOS_CLIENT_ID` and register its reversed
+client ID as a URL scheme in `ios/Runner/Info.plist`. Android must have an
+Android OAuth client registered for `com.example.stockwise_mobile` and the
+SHA-1 fingerprints of the signing certificates used to build the app. You may
+instead configure Android with a `google-services.json` that includes a web
+OAuth client.
+
+For example, run Android with:
+
+```powershell
+flutter run --dart-define=GOOGLE_SERVER_CLIENT_ID=your-web-client-id.apps.googleusercontent.com
+```
+
+For iOS, also pass `--dart-define=GOOGLE_IOS_CLIENT_ID=your-ios-client-id.apps.googleusercontent.com`.
+The Google client IDs are identifiers, not client secrets. Never include a
+Google client secret in the mobile app.

@@ -11,6 +11,7 @@ class WorkspaceApi {
     int orgId, {
     String search = '',
     String? stockStatus,
+    int? categoryId,
   }) async {
     final response = await client.get(
       '/api/inventory/',
@@ -19,9 +20,42 @@ class WorkspaceApi {
       query: {
         if (search.trim().isNotEmpty) 'search': search.trim(),
         'stock_status': ?stockStatus,
+        if (categoryId != null) 'category_id': '$categoryId',
       },
     );
     return _rows(response);
+  }
+
+  Future<List<Map<String, dynamic>>> categories(
+    String token,
+    int orgId,
+  ) async => _rows(
+    await client.get(
+      '/api/inventory/categories/',
+      token: token,
+      organizationId: orgId,
+    ),
+  );
+
+  Future<Map<String, dynamic>> createCategory(
+    String token,
+    int orgId,
+    String name,
+  ) async => _map(
+    await client.post(
+      '/api/inventory/categories/',
+      token: token,
+      organizationId: orgId,
+      body: {'category_name': name.trim()},
+    ),
+  );
+
+  Future<void> deleteCategory(String token, int orgId, int categoryId) async {
+    await client.delete(
+      '/api/inventory/categories/$categoryId',
+      token: token,
+      organizationId: orgId,
+    );
   }
 
   Future<Map<String, dynamic>> createProduct(
@@ -37,6 +71,64 @@ class WorkspaceApi {
     );
     return _map(response);
   }
+
+  Future<Map<String, dynamic>> updateProduct(
+    String token,
+    int orgId,
+    int productId,
+    Map<String, dynamic> input,
+  ) async => _map(
+    await client.put(
+      '/api/inventory/$productId',
+      token: token,
+      organizationId: orgId,
+      body: input,
+    ),
+  );
+
+  Future<void> deleteProduct(String token, int orgId, int productId) async {
+    await client.delete(
+      '/api/inventory/$productId',
+      token: token,
+      organizationId: orgId,
+    );
+  }
+
+  Future<Map<String, dynamic>> adjustStock(
+    String token,
+    int orgId,
+    int productId,
+    String type,
+    int quantity,
+    String remarks,
+  ) async => _map(
+    await client.post(
+      '/api/inventory/$productId/movements',
+      token: token,
+      organizationId: orgId,
+      body: {
+        'transaction_type': type,
+        'quantity': quantity,
+        'remarks': remarks,
+      },
+    ),
+  );
+
+  Future<List<Map<String, dynamic>>> inventoryMovements(
+    String token,
+    int orgId, {
+    int? productId,
+  }) async => _rows(
+    await client.get(
+      '/api/inventory/movements',
+      token: token,
+      organizationId: orgId,
+      query: {
+        'limit': '200',
+        if (productId != null) 'product_id': '$productId',
+      },
+    ),
+  );
 
   Future<Map<String, dynamic>> stocktake(
     String token,
@@ -66,12 +158,30 @@ class WorkspaceApi {
         ),
       );
 
+  Future<List<Map<String, dynamic>>> orderHistory(
+    String token,
+    int orgId,
+  ) async => _rows(
+    await client.get(
+      '/api/orders/history',
+      token: token,
+      organizationId: orgId,
+      query: {'limit': '500'},
+    ),
+  );
+
+  Future<void> deleteOrder(String token, int orgId, int orderId) async {
+    await client.delete(
+      '/api/orders/$orderId',
+      token: token,
+      organizationId: orgId,
+    );
+  }
+
   Future<Map<String, dynamic>> createOrder(
     String token,
     int orgId,
-    int productId,
-    int quantity,
-    double price,
+    List<Map<String, dynamic>> items,
     String notes,
   ) async => _map(
     await client.post(
@@ -80,13 +190,7 @@ class WorkspaceApi {
       organizationId: orgId,
       body: {
         'notes': notes.trim().isEmpty ? null : notes.trim(),
-        'items': [
-          {
-            'product_id': productId,
-            'quantity_ordered': quantity,
-            'unit_price': price,
-          },
-        ],
+        'items': items,
       },
     ),
   );
@@ -120,16 +224,41 @@ class WorkspaceApi {
     ),
   );
 
+  Future<String?> merchantQr(String token, int orgId) async {
+    final result = _map(
+      await client.get(
+        '/api/sales/merchant-qr',
+        token: token,
+        organizationId: orgId,
+      ),
+    );
+    return result['image_data']?.toString();
+  }
+
+  Future<void> updateMerchantQr(
+    String token,
+    int orgId,
+    String? imageData,
+  ) async {
+    await client.put(
+      '/api/sales/merchant-qr',
+      token: token,
+      organizationId: orgId,
+      body: {'image_data': imageData},
+    );
+  }
+
   Future<Map<String, dynamic>> report(
     String token,
     int orgId,
-    int days,
-  ) async => _map(
+    int days, {
+    int offset = 0,
+  }) async => _map(
     await client.get(
       '/api/reports/inventory',
       token: token,
       organizationId: orgId,
-      query: {'days': '$days'},
+      query: {'days': '$days', 'offset': '$offset'},
     ),
   );
 
@@ -179,6 +308,70 @@ class WorkspaceApi {
     );
   }
 
+  Future<void> changeMemberRole(
+    String token,
+    String actorEmail,
+    int orgId,
+    String memberEmail,
+    String role,
+  ) async {
+    await client.put(
+      '/api/organizations/$orgId/members/${Uri.encodeComponent(memberEmail)}/role',
+      token: token,
+      organizationId: orgId,
+      body: {'actor_email': actorEmail, 'role': role},
+    );
+  }
+
+  Future<void> leaveOrganization(String token, int orgId, String email) async {
+    await client.post(
+      '/api/organizations/$orgId/leave',
+      token: token,
+      organizationId: orgId,
+      query: {'email': email},
+    );
+  }
+
+  Future<Map<String, dynamic>> updateOrganization(
+    String token,
+    int orgId,
+    String email,
+    String name,
+  ) async => _map(
+    await client.put(
+      '/api/organizations/$orgId',
+      token: token,
+      organizationId: orgId,
+      body: {'actor_email': email, 'organization_name': name.trim()},
+    ),
+  );
+
+  Future<void> transferOwnership(
+    String token,
+    int orgId,
+    String actorEmail,
+    String targetEmail,
+  ) async {
+    await client.post(
+      '/api/organizations/$orgId/transfer-ownership',
+      token: token,
+      organizationId: orgId,
+      body: {
+        'actor_email': actorEmail,
+        'target_email': targetEmail.trim().toLowerCase(),
+      },
+    );
+  }
+
+  Future<void> deleteOrganization(String token, int orgId, String email) async {
+    await client.delete(
+      '/api/organizations/$orgId',
+      token: token,
+      organizationId: orgId,
+      query: {'actor_email': email},
+    );
+  }
+
   Future<Map<String, dynamic>> settings(String token) async =>
       _map(await client.get('/api/settings/', token: token));
 
@@ -191,6 +384,111 @@ class WorkspaceApi {
       '/api/settings/profile',
       token: token,
       body: {'name': name.trim(), 'timezone': timezone},
+    ),
+  );
+
+  Future<void> updatePassword(
+    String token,
+    String currentPassword,
+    String newPassword,
+  ) async {
+    await client.put(
+      '/api/settings/password',
+      token: token,
+      body: {'current_password': currentPassword, 'new_password': newPassword},
+    );
+  }
+
+  Future<void> updatePreferences(
+    String token,
+    Map<String, dynamic> input,
+  ) async {
+    await client.put('/api/settings/preferences', token: token, body: input);
+  }
+
+  Future<void> updateSecurityPreferences(
+    String token,
+    Map<String, dynamic> input,
+  ) async {
+    await client.put(
+      '/api/settings/security-privacy-preferences',
+      token: token,
+      body: input,
+    );
+  }
+
+  Future<Map<String, dynamic>> securityPreferences(String token) async => _map(
+    await client.get(
+      '/api/settings/security-privacy-preferences',
+      token: token,
+    ),
+  );
+
+  Future<bool> usageAnalyticsConsent(String token) async {
+    final data = _map(
+      await client.get('/api/settings/usage-analytics-consent', token: token),
+    );
+    return data['enabled'] == true;
+  }
+
+  Future<void> updateUsageAnalyticsConsent(String token, bool enabled) async {
+    await client.put(
+      '/api/settings/usage-analytics-consent',
+      token: token,
+      body: {'enabled': enabled},
+    );
+  }
+
+  Future<Map<String, dynamic>> twoFactorStatus(String token) async =>
+      _map(await client.get('/api/settings/mfa', token: token));
+
+  Future<Map<String, dynamic>> beginTwoFactor(String token) async =>
+      _map(await client.post('/api/settings/mfa/enroll', token: token));
+
+  Future<Map<String, dynamic>> confirmTwoFactor(
+    String token,
+    String code,
+  ) async => _map(
+    await client.post(
+      '/api/settings/mfa/confirm',
+      token: token,
+      body: {'code': code.trim()},
+    ),
+  );
+
+  Future<void> disableTwoFactor(String token, String code) async {
+    await client.post(
+      '/api/settings/mfa/disable',
+      token: token,
+      body: {'code': code.trim()},
+    );
+  }
+
+  Future<void> deleteAccount(String token) async {
+    await client.delete('/api/settings/account', token: token);
+  }
+
+  Future<List<Map<String, dynamic>>> invitations(
+    String token,
+    String email,
+  ) async => _rows(
+    await client.get(
+      '/api/organizations/invitations',
+      token: token,
+      query: {'email': email},
+    ),
+  );
+
+  Future<Map<String, dynamic>> respondToInvitation(
+    String token,
+    int invitationId,
+    String email,
+    bool accept,
+  ) async => _map(
+    await client.post(
+      '/api/organizations/invitations/$invitationId/respond',
+      token: token,
+      body: {'email': email, 'accept': accept},
     ),
   );
 

@@ -40,6 +40,7 @@ class ApiClient {
     Object? body,
     String? token,
     int? organizationId,
+    Map<String, String>? query,
     bool mobileAuth = false,
   }) => _request(
     'POST',
@@ -47,6 +48,7 @@ class ApiClient {
     body: body,
     token: token,
     organizationId: organizationId,
+    query: query,
     mobileAuth: mobileAuth,
   );
 

@@ -1,0 +1,11 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "StockWise on phone",
+      "type": "dart",
+      "request": "launch",
+      "toolArgs": ["--dart-define=STOCKWISE_API_URL=http://10.1.0.81:8000"]
+    }
+  ]
+}

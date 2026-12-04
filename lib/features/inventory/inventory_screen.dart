@@ -1,9 +1,11 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart' as services;
 
 import '../../core/network/api_client.dart';
 import '../../core/network/workspace_api.dart';
 import '../../core/theme/app_theme.dart';
-import '../../core/widgets/section_card.dart';
+import 'inventory_components.dart';
+import 'inventory_page.dart';
 
 class InventoryScreen extends StatefulWidget {
   const InventoryScreen({
@@ -21,11 +23,14 @@ class _InventoryScreenState extends State<InventoryScreen> {
   final _api = WorkspaceApi(ApiClient());
   final _search = TextEditingController();
   String? _status;
+  int? _categoryId;
   late Future<List<Map<String, dynamic>>> _items;
+  late Future<List<Map<String, dynamic>>> _categories;
 
   @override
   void initState() {
     super.initState();
+    _categories = _api.categories(widget.token, widget.organizationId);
     _load();
   }
 
@@ -40,57 +45,139 @@ class _InventoryScreenState extends State<InventoryScreen> {
     widget.organizationId,
     search: _search.text,
     stockStatus: _status,
+    categoryId: _categoryId,
   );
 
-  Future<void> _addProduct() async {
-    final name = TextEditingController();
-    final sku = TextEditingController();
-    final price = TextEditingController(text: '0');
-    final quantity = TextEditingController(text: '0');
-    final reorder = TextEditingController(text: '50');
+  Future<void> _addProduct({Map<String, dynamic>? product}) async {
+    List<Map<String, dynamic>> categories;
+    try {
+      categories = await _api.categories(widget.token, widget.organizationId);
+    } on ApiException catch (error) {
+      if (mounted) _notice(error.message, error: true);
+      return;
+    }
+    final name = TextEditingController(
+      text: '${product?['product_name'] ?? ''}',
+    );
+    final sku = TextEditingController(text: '${product?['sku'] ?? ''}');
+    final price = TextEditingController(text: '${product?['price'] ?? 0}');
+    final quantity = TextEditingController(
+      text: '${product?['quantity'] ?? 0}',
+    );
+    final reorder = TextEditingController(
+      text: '${product?['reorder_point'] ?? 50}',
+    );
+    final upc = TextEditingController(text: '${product?['upc'] ?? ''}');
+    final description = TextEditingController(
+      text: '${product?['description'] ?? ''}',
+    );
+    final variant = TextEditingController(text: '${product?['variant'] ?? ''}');
+    int? categoryId = int.tryParse('${product?['category_id'] ?? ''}');
     final form = GlobalKey<FormState>();
     final input = await showDialog<Map<String, dynamic>>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Add inventory item'),
-        content: Form(
-          key: form,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _entry(name, 'Product name'),
-                _entry(sku, 'SKU'),
-                _entry(price, 'Unit price', numeric: true),
-                _entry(quantity, 'Current quantity', numeric: true),
-                _entry(reorder, 'Reorder point', numeric: true),
-              ],
+      builder: (context) => StatefulBuilder(
+        builder: (context, update) => AlertDialog(
+          title: Text(
+            product == null ? 'Add inventory item' : 'Edit inventory item',
+          ),
+          content: Form(
+            key: form,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  inventoryEntryField(name, 'Product name'),
+                  inventoryEntryField(sku, 'SKU'),
+                  inventoryEntryField(price, 'Unit price', numeric: true),
+                  TextFormField(
+                    controller: upc,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'UPC-A (optional)',
+                    ),
+                    validator: (value) =>
+                        value != null &&
+                            value.isNotEmpty &&
+                            !RegExp(r'^\d{12}$').hasMatch(value)
+                        ? 'UPC-A must contain exactly 12 digits.'
+                        : null,
+                  ),
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<int?>(
+                    initialValue: categoryId,
+                    decoration: const InputDecoration(labelText: 'Category'),
+                    items: [
+                      const DropdownMenuItem<int?>(
+                        value: null,
+                        child: Text('No category'),
+                      ),
+                      for (final category in categories)
+                        DropdownMenuItem<int?>(
+                          value: int.tryParse(
+                            '${category['category_id'] ?? category['id']}',
+                          ),
+                          child: Text(
+                            '${category['category_name'] ?? category['name'] ?? 'Category'}',
+                          ),
+                        ),
+                    ],
+                    onChanged: (value) => update(() => categoryId = value),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: variant,
+                    decoration: const InputDecoration(
+                      labelText: 'Variant (optional)',
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: description,
+                    maxLines: 3,
+                    decoration: const InputDecoration(
+                      labelText: 'Description (optional)',
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  inventoryEntryField(
+                    quantity,
+                    'Current quantity',
+                    numeric: true,
+                  ),
+                  inventoryEntryField(reorder, 'Reorder point', numeric: true),
+                ],
+              ),
             ),
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (!form.currentState!.validate()) return;
+                Navigator.pop(context, {
+                  'product_name': name.text.trim(),
+                  'sku': sku.text.trim(),
+                  'price': double.parse(price.text),
+                  'quantity': int.parse(quantity.text),
+                  'reorder_point': int.parse(reorder.text),
+                  'category_id': categoryId,
+                  'description': description.text.trim().isEmpty
+                      ? null
+                      : description.text.trim(),
+                  'upc': upc.text.trim().isEmpty ? null : upc.text.trim(),
+                  'variant': variant.text.trim().isEmpty
+                      ? null
+                      : variant.text.trim(),
+                });
+              },
+              child: Text(product == null ? 'Save item' : 'Save changes'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (!form.currentState!.validate()) return;
-              Navigator.pop(context, {
-                'product_name': name.text.trim(),
-                'sku': sku.text.trim(),
-                'price': double.parse(price.text),
-                'quantity': int.parse(quantity.text),
-                'reorder_point': int.parse(reorder.text),
-                'category_id': null,
-                'description': null,
-                'upc': null,
-                'variant': null,
-              });
-            },
-            child: const Text('Save item'),
-          ),
-        ],
       ),
     );
     name.dispose();
@@ -98,15 +185,325 @@ class _InventoryScreenState extends State<InventoryScreen> {
     price.dispose();
     quantity.dispose();
     reorder.dispose();
+    upc.dispose();
+    description.dispose();
+    variant.dispose();
     if (input == null || !mounted) return;
     try {
-      await _api.createProduct(widget.token, widget.organizationId, input);
+      if (product == null) {
+        await _api.createProduct(widget.token, widget.organizationId, input);
+      } else {
+        await _api.updateProduct(
+          widget.token,
+          widget.organizationId,
+          int.parse(product['product_id'].toString()),
+          input,
+        );
+      }
       if (mounted) {
         setState(_load);
-        _notice('Inventory item added.');
+        _notice(
+          product == null ? 'Inventory item added.' : 'Inventory item updated.',
+        );
       }
     } on ApiException catch (error) {
       if (mounted) _notice(error.message, error: true);
+    }
+  }
+
+  Future<void> _adjustStock(Map<String, dynamic> product) async {
+    final quantity = TextEditingController(text: '1');
+    final remarks = TextEditingController();
+    var type = 'OUT';
+    final form = GlobalKey<FormState>();
+    final result = await showDialog<(String, int, String)?>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, update) => AlertDialog(
+          title: Text('Adjust ${product['product_name']} stock'),
+          content: Form(
+            key: form,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<String>(
+                  initialValue: type,
+                  decoration: const InputDecoration(labelText: 'Movement'),
+                  items: const [
+                    DropdownMenuItem(value: 'OUT', child: Text('Issue stock')),
+                    DropdownMenuItem(
+                      value: 'ADJUST',
+                      child: Text('Manual adjustment'),
+                    ),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) update(() => type = value);
+                  },
+                ),
+                TextFormField(
+                  controller: quantity,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    signed: true,
+                  ),
+                  decoration: InputDecoration(
+                    labelText: type == 'OUT'
+                        ? 'Quantity to issue'
+                        : 'Adjustment (+ or −)',
+                  ),
+                  validator: (value) {
+                    final n = int.tryParse(value ?? '');
+                    if (n == null || n == 0)
+                      return 'Enter a non-zero whole number.';
+                    if (type == 'OUT' && n < 0)
+                      return 'Issue quantity must be positive.';
+                    return null;
+                  },
+                ),
+                TextFormField(
+                  controller: remarks,
+                  decoration: const InputDecoration(labelText: 'Reason'),
+                  validator: (value) => value == null || value.trim().isEmpty
+                      ? 'Enter a reason.'
+                      : null,
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (form.currentState!.validate())
+                  Navigator.pop(context, (
+                    type,
+                    int.parse(quantity.text),
+                    remarks.text.trim(),
+                  ));
+              },
+              child: const Text('Save movement'),
+            ),
+          ],
+        ),
+      ),
+    );
+    quantity.dispose();
+    remarks.dispose();
+    if (result == null || !mounted) return;
+    try {
+      await _api.adjustStock(
+        widget.token,
+        widget.organizationId,
+        int.parse(product['product_id'].toString()),
+        result.$1,
+        result.$2,
+        result.$3,
+      );
+      if (mounted) {
+        setState(_load);
+        _notice('Stock movement recorded.');
+      }
+    } on ApiException catch (error) {
+      if (mounted) _notice(error.message, error: true);
+    }
+  }
+
+  Future<void> _deleteProduct(Map<String, dynamic> product) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete inventory item?'),
+        content: Text(
+          'Delete ${product['product_name']}? This action cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await _api.deleteProduct(
+        widget.token,
+        widget.organizationId,
+        int.parse(product['product_id'].toString()),
+      );
+      if (mounted) {
+        setState(_load);
+        _notice('Inventory item deleted.');
+      }
+    } on ApiException catch (error) {
+      if (mounted) _notice(error.message, error: true);
+    }
+  }
+
+  Future<void> _showMovements() async {
+    try {
+      final movements = await _api.inventoryMovements(
+        widget.token,
+        widget.organizationId,
+      );
+      if (!mounted) return;
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        builder: (context) => SafeArea(
+          child: SizedBox(
+            height: MediaQuery.sizeOf(context).height * .75,
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                Text(
+                  'Inventory history',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 12),
+                if (movements.isEmpty)
+                  const Text('No stock movements recorded.'),
+                for (final row in movements)
+                  ListTile(
+                    leading: const Icon(Icons.history),
+                    title: Text(
+                      '${row['product_name'] ?? 'Product'} · ${row['transaction_type'] ?? 'Movement'}',
+                    ),
+                    subtitle: Text(
+                      '${row['occurred_at'] ?? ''}\n${row['remarks'] ?? ''}',
+                    ),
+                    trailing: Text('${row['quantity'] ?? ''}'),
+                    isThreeLine: true,
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+    } on ApiException catch (error) {
+      if (mounted) _notice(error.message, error: true);
+    }
+  }
+
+  Future<void> _manageCategories() async {
+    final name = TextEditingController();
+    try {
+      var categories = await _api.categories(
+        widget.token,
+        widget.organizationId,
+      );
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (context) => StatefulBuilder(
+          builder: (context, update) => AlertDialog(
+            title: const Text('Product categories'),
+            content: SizedBox(
+              width: 420,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: name,
+                          decoration: const InputDecoration(
+                            labelText: 'New category',
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () async {
+                          if (name.text.trim().isEmpty) return;
+                          try {
+                            await _api.createCategory(
+                              widget.token,
+                              widget.organizationId,
+                              name.text,
+                            );
+                            name.clear();
+                            final updated = await _api.categories(
+                              widget.token,
+                              widget.organizationId,
+                            );
+                            update(() => categories = updated);
+                          } on ApiException catch (e) {
+                            if (mounted) _notice(e.message, error: true);
+                          }
+                        },
+                        icon: const Icon(Icons.add),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  if (categories.isEmpty) const Text('No categories yet.'),
+                  Flexible(
+                    child: ListView(
+                      shrinkWrap: true,
+                      children: [
+                        for (final category in categories)
+                          ListTile(
+                            title: Text(
+                              '${category['category_name'] ?? category['name'] ?? 'Category'}',
+                            ),
+                            trailing: IconButton(
+                              onPressed: () async {
+                                final id = int.tryParse(
+                                  '${category['category_id'] ?? category['id']}',
+                                );
+                                if (id == null) return;
+                                try {
+                                  await _api.deleteCategory(
+                                    widget.token,
+                                    widget.organizationId,
+                                    id,
+                                  );
+                                  final updated = await _api.categories(
+                                    widget.token,
+                                    widget.organizationId,
+                                  );
+                                  update(() => categories = updated);
+                                } on ApiException catch (e) {
+                                  if (mounted) _notice(e.message, error: true);
+                                }
+                              },
+                              icon: const Icon(Icons.delete_outline),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Done'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (mounted) {
+        setState(() {
+          _categories = _api.categories(widget.token, widget.organizationId);
+          _categoryId = null;
+          _load();
+        });
+      }
+    } on ApiException catch (error) {
+      if (mounted) _notice(error.message, error: true);
+    } finally {
+      name.dispose();
     }
   }
 
@@ -164,6 +561,217 @@ class _InventoryScreenState extends State<InventoryScreen> {
     }
   }
 
+  Future<void> _exportCsv() async {
+    try {
+      final products = await _api.inventory(
+        widget.token,
+        widget.organizationId,
+      );
+      if (!mounted) return;
+      String cell(Object? value) =>
+          '"${(value ?? '').toString().replaceAll('"', '""')}"';
+      final rows = <List<Object?>>[
+        [
+          'Product Name',
+          'SKU',
+          'UPC-A',
+          'Category',
+          'Description',
+          'Price',
+          'Variant',
+          'Quantity',
+          'Reorder Point',
+        ],
+        ...products.map(
+          (p) => [
+            p['product_name'],
+            p['sku'],
+            p['upc'],
+            p['category_name'],
+            p['description'],
+            p['price'],
+            p['variant'],
+            p['quantity'],
+            p['reorder_point'],
+          ],
+        ),
+      ];
+      final csv = rows.map((row) => row.map(cell).join(',')).join('\r\n');
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Export inventory CSV'),
+          content: SizedBox(
+            width: 560,
+            child: SingleChildScrollView(child: SelectableText(csv)),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () async {
+                await services.Clipboard.setData(
+                  services.ClipboardData(text: csv),
+                );
+                if (context.mounted) Navigator.pop(context);
+              },
+              child: const Text('Copy CSV'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Close'),
+            ),
+          ],
+        ),
+      );
+    } on ApiException catch (error) {
+      if (mounted) _notice(error.message, error: true);
+    }
+  }
+
+  Future<void> _importCsv() async {
+    final input = TextEditingController();
+    final csv = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Import inventory CSV'),
+        content: SizedBox(
+          width: 560,
+          child: TextField(
+            controller: input,
+            minLines: 8,
+            maxLines: 14,
+            decoration: const InputDecoration(
+              hintText: 'Paste CSV with Product Name and SKU columns',
+              border: OutlineInputBorder(),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, input.text),
+            child: const Text('Import'),
+          ),
+        ],
+      ),
+    );
+    input.dispose();
+    if (csv == null || !mounted) return;
+    try {
+      final records = parseCsvRecords(csv);
+      if (records.length < 2)
+        throw const FormatException(
+          'CSV needs a header and at least one product row.',
+        );
+      final headers = records.first
+          .map((h) => h.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), ''))
+          .toList();
+      int column(List<String> aliases) => headers.indexWhere(aliases.contains);
+      final nameCol = column(['name', 'productname']),
+          skuCol = column(['sku', 'itemcode']);
+      if (nameCol < 0 || skuCol < 0)
+        throw const FormatException(
+          'CSV must include Product Name and SKU columns.',
+        );
+      final categories = await _api.categories(
+        widget.token,
+        widget.organizationId,
+      );
+      final issues = <String>[];
+      var imported = 0;
+      for (var i = 1; i < records.length; i++) {
+        final row = records[i];
+        String value(List<String> keys, [String fallback = '']) {
+          final index = column(keys);
+          return index < 0 || index >= row.length
+              ? fallback
+              : row[index].trim();
+        }
+
+        final name = value(['name', 'productname']),
+            sku = value(['sku', 'itemcode']);
+        final price = num.tryParse(value(['price', 'unitprice'], '0'));
+        final quantity = int.tryParse(
+          value(['quantity', 'stock', 'currentstock'], '0'),
+        );
+        final reorder = int.tryParse(
+          value(['reorderpoint', 'reorderlevel', 'minimumstock'], '50'),
+        );
+        final upc = value(['upc', 'upca', 'barcode', 'gtin12']);
+        final categoryName = value(['category', 'categoryname']);
+        final category = categories
+            .where(
+              (c) =>
+                  '${c['category_name'] ?? c['name']}'.toLowerCase() ==
+                  categoryName.toLowerCase(),
+            )
+            .firstOrNull;
+        final errors = <String>[];
+        if (name.isEmpty) errors.add('name is required');
+        if (sku.isEmpty) errors.add('SKU is required');
+        if (price == null || price < 0) errors.add('price is invalid');
+        if (quantity == null || quantity < 0) errors.add('quantity is invalid');
+        if (reorder == null || reorder < 0)
+          errors.add('reorder point is invalid');
+        if (upc.isNotEmpty && !RegExp(r'^\d{12}$').hasMatch(upc))
+          errors.add('UPC-A must contain 12 digits');
+        if (categoryName.isNotEmpty && category == null)
+          errors.add('category was not found');
+        if (errors.isNotEmpty) {
+          issues.add('Row ${i + 1}: ${errors.join(', ')}');
+          continue;
+        }
+        try {
+          await _api.createProduct(widget.token, widget.organizationId, {
+            'product_name': name,
+            'sku': sku,
+            'upc': upc.isEmpty ? null : upc,
+            'category_id': category == null
+                ? null
+                : int.tryParse('${category['category_id'] ?? category['id']}'),
+            'description': value(['description', 'details']).isEmpty
+                ? null
+                : value(['description', 'details']),
+            'price': price,
+            'variant': value(['variant', 'option']).isEmpty
+                ? null
+                : value(['variant', 'option']),
+            'quantity': quantity,
+            'reorder_point': reorder,
+          });
+          imported++;
+        } on ApiException catch (error) {
+          issues.add('Row ${i + 1}: ${error.message}');
+        }
+      }
+      if (!mounted) return;
+      setState(_load);
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('CSV import complete'),
+          content: SingleChildScrollView(
+            child: Text(
+              '$imported products imported.\n\n${issues.isEmpty ? 'No row errors.' : issues.join('\n')}',
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Done'),
+            ),
+          ],
+        ),
+      );
+    } on FormatException catch (error) {
+      if (mounted) _notice(error.message.toString(), error: true);
+    } on ApiException catch (error) {
+      if (mounted) _notice(error.message, error: true);
+    }
+  }
+
   void _notice(String message, {bool error = false}) =>
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -173,236 +781,30 @@ class _InventoryScreenState extends State<InventoryScreen> {
       );
 
   @override
-  Widget build(
-    BuildContext context,
-  ) => FutureBuilder<List<Map<String, dynamic>>>(
-    future: _items,
-    builder: (context, snapshot) => RefreshIndicator(
-      onRefresh: () async => setState(_load),
-      child: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Inventory',
-                      style: Theme.of(context).textTheme.headlineSmall,
-                    ),
-                    const SizedBox(height: 4),
-                    const Text(
-                      'Products and stock levels',
-                      style: TextStyle(color: AppColors.muted, fontSize: 12),
-                    ),
-                  ],
-                ),
-              ),
-              IconButton.filled(
-                onPressed: _addProduct,
-                tooltip: 'Add inventory item',
-                icon: const Icon(Icons.add),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          SectionCard(
-            child: Column(
-              children: [
-                TextField(
-                  controller: _search,
-                  textInputAction: TextInputAction.search,
-                  onSubmitted: (_) => setState(_load),
-                  decoration: InputDecoration(
-                    hintText: 'Search products or SKU',
-                    prefixIcon: const Icon(Icons.search),
-                    suffixIcon: IconButton(
-                      onPressed: () => setState(_load),
-                      icon: const Icon(Icons.arrow_forward),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                DropdownButtonFormField<String?>(
-                  initialValue: _status,
-                  decoration: const InputDecoration(labelText: 'Stock status'),
-                  items: const [
-                    DropdownMenuItem(value: null, child: Text('All stock')),
-                    DropdownMenuItem(
-                      value: 'In stock',
-                      child: Text('In stock'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'Low stock',
-                      child: Text('Low stock'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'Critical',
-                      child: Text('Critical'),
-                    ),
-                  ],
-                  onChanged: (value) => setState(() {
-                    _status = value;
-                    _load();
-                  }),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          if (snapshot.hasError)
-            _LoadError(
-              message: snapshot.error.toString(),
-              retry: () => setState(_load),
-            ),
-          if (snapshot.connectionState == ConnectionState.waiting)
-            const Padding(
-              padding: EdgeInsets.all(32),
-              child: Center(child: CircularProgressIndicator()),
-            ),
-          if (snapshot.hasData && snapshot.data!.isEmpty)
-            const SectionCard(
-              child: Text(
-                'No inventory items match this search.',
-                style: TextStyle(color: AppColors.muted),
-              ),
-            ),
-          for (final item in snapshot.data ?? const <Map<String, dynamic>>[])
-            _ProductCard(product: item, onStocktake: () => _stocktake(item)),
-        ],
-      ),
-    ),
-  );
-}
-
-Widget _entry(
-  TextEditingController controller,
-  String label, {
-  bool numeric = false,
-}) => Padding(
-  padding: const EdgeInsets.only(bottom: 10),
-  child: TextFormField(
-    controller: controller,
-    keyboardType: numeric
-        ? const TextInputType.numberWithOptions(decimal: true)
-        : TextInputType.text,
-    decoration: InputDecoration(labelText: label),
-    validator: (value) {
-      if (value == null || value.trim().isEmpty) return '$label is required.';
-      if (numeric && num.tryParse(value) == null) {
-        return 'Enter a valid number.';
-      }
-      if (label != 'Unit price' && numeric && int.tryParse(value) == null) {
-        return 'Enter a whole number.';
-      }
-      if (label == 'Unit price' && (num.tryParse(value) ?? -1) < 0) {
-        return 'Price cannot be negative.';
-      }
-      if (label != 'Unit price' && numeric && (int.tryParse(value) ?? -1) < 0) {
-        return 'Value cannot be negative.';
-      }
-      return null;
-    },
-  ),
-);
-
-class _ProductCard extends StatelessWidget {
-  const _ProductCard({required this.product, required this.onStocktake});
-  final Map<String, dynamic> product;
-  final VoidCallback onStocktake;
-  @override
-  Widget build(BuildContext context) {
-    final quantity = int.tryParse('${product['quantity']}') ?? 0;
-    final status = quantity <= 25
-        ? 'Critical'
-        : quantity <= 50
-        ? 'Low stock'
-        : 'In stock';
-    final color = quantity <= 25
-        ? AppColors.danger
-        : quantity <= 50
-        ? AppColors.accent
-        : AppColors.success;
-    return Padding(
-      padding: const EdgeInsets.only(top: 10),
-      child: SectionCard(
-        child: Row(
-          children: [
-            Container(
-              width: 38,
-              height: 38,
-              decoration: const BoxDecoration(color: AppColors.accentSoft),
-              child: const Icon(
-                Icons.inventory_2_outlined,
-                color: AppColors.accent,
-                size: 19,
-              ),
-            ),
-            const SizedBox(width: 11),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    product['product_name']?.toString() ?? 'Product',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w600,
-                      fontSize: 13,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${product['sku'] ?? ''} · $status',
-                    style: TextStyle(color: color, fontSize: 11),
-                  ),
-                ],
-              ),
-            ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  '$quantity',
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const Text(
-                  'units',
-                  style: TextStyle(color: AppColors.muted, fontSize: 10),
-                ),
-              ],
-            ),
-            IconButton(
-              tooltip: 'Record stock count',
-              onPressed: onStocktake,
-              icon: const Icon(Icons.tune, color: AppColors.accent),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _LoadError extends StatelessWidget {
-  const _LoadError({required this.message, required this.retry});
-  final String message;
-  final VoidCallback retry;
-  @override
-  Widget build(BuildContext context) => SectionCard(
-    child: Column(
-      children: [
-        Text(message, style: const TextStyle(color: AppColors.danger)),
-        TextButton.icon(
-          onPressed: retry,
-          icon: const Icon(Icons.refresh),
-          label: const Text('Retry'),
-        ),
-      ],
-    ),
+  Widget build(BuildContext context) => InventoryPage(
+    items: _items,
+    categories: _categories,
+    searchController: _search,
+    status: _status,
+    categoryId: _categoryId,
+    onRefresh: () async => setState(_load),
+    onSearch: () => setState(_load),
+    onStatusChanged: (value) => setState(() {
+      _status = value;
+      _load();
+    }),
+    onCategoryChanged: (value) => setState(() {
+      _categoryId = value;
+      _load();
+    }),
+    onManageCategories: _manageCategories,
+    onShowMovements: _showMovements,
+    onExportCsv: _exportCsv,
+    onImportCsv: _importCsv,
+    onAddProduct: _addProduct,
+    onStocktake: _stocktake,
+    onEdit: (product) => _addProduct(product: product),
+    onAdjust: _adjustStock,
+    onDelete: _deleteProduct,
   );
 }
