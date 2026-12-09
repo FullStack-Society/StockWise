@@ -32,7 +32,7 @@ public partial class MainWindow
         await LoadOrganizationsAsync(email);
     }
 
-    private async Task LoadOrganizationsAsync(string email)
+    private async Task LoadOrganizationsAsync(string email, int? preferredOrganizationId = null)
     {
         if (_apiClient is null)
         {
@@ -42,8 +42,12 @@ public partial class MainWindow
         try
         {
             var organizations = await _apiClient.GetOrganizationsAsync(email);
+            _organizations = organizations;
             if (organizations.Count == 0)
             {
+                _activeOrganization = null;
+                SetNotificationBadge(0);
+                OrganizationComboBox.ItemsSource = null;
                 LoginView.Visibility = Visibility.Collapsed;
                 WorkspaceView.Visibility = Visibility.Collapsed;
                 OrganizationSetupView.Visibility = Visibility.Visible;
@@ -53,16 +57,24 @@ public partial class MainWindow
 
             _changingOrganization = true;
             OrganizationComboBox.ItemsSource = organizations;
-            OrganizationComboBox.SelectedItem = organizations[0];
+            var selectedOrganization = organizations.FirstOrDefault(organization =>
+                organization.OrganizationId == (preferredOrganizationId ?? _activeOrganization?.OrganizationId))
+                ?? organizations[0];
+            OrganizationComboBox.SelectedItem = selectedOrganization;
             _changingOrganization = false;
             SidebarUserName.Text = _account?.Name ?? email;
             SidebarUserEmail.Text = email;
+            TopBarUserName.Text = _account?.Name ?? email;
+            TopBarUserRole.Text = $"{selectedOrganization.Role} · {selectedOrganization.OrganizationName}";
+            TopBarInitials.Text = string.IsNullOrWhiteSpace(_account?.Name)
+                ? email[..1].ToUpperInvariant()
+                : _account.Name.Trim()[..1].ToUpperInvariant();
             SettingsEmailBox.Text = email;
             LoginView.Visibility = Visibility.Collapsed;
             OrganizationSetupView.Visibility = Visibility.Collapsed;
             WorkspaceView.Visibility = Visibility.Visible;
             ShowWorkspacePage(DashboardPage);
-            await LoadWorkspaceAsync(organizations[0]);
+            await LoadWorkspaceAsync(selectedOrganization);
         }
         catch (StockWiseApiException error)
         {
@@ -111,6 +123,53 @@ public partial class MainWindow
         }
     }
 
+    private async void CreateWorkspaceOrganizationButton_OnClick(object sender, RoutedEventArgs e)
+    {
+        if (_apiClient is null || _account is null)
+        {
+            SetWorkspaceStatus("Sign in again to create an organization.");
+            return;
+        }
+
+        var name = PromptText("Create organization", "Organization name:");
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            if (name is not null)
+            {
+                SetWorkspaceStatus("Enter an organization name.");
+            }
+            return;
+        }
+
+        if (name.Trim().Length > 120)
+        {
+            SetWorkspaceStatus("Organization names can be up to 120 characters.");
+            return;
+        }
+
+        var button = (Button)sender;
+        button.IsEnabled = false;
+        try
+        {
+            var organization = await _apiClient.CreateOrganizationAsync(_account.Email, name.Trim());
+            await LoadOrganizationsAsync(_account.Email, organization.OrganizationId);
+            SetWorkspaceStatus($"Created {organization.OrganizationName}.");
+        }
+        catch (StockWiseApiException error)
+        {
+            SetWorkspaceStatus(error.Message);
+        }
+        finally
+        {
+            button.IsEnabled = true;
+        }
+    }
+
+    private async void ReviewInvitationsButton_OnClick(object sender, RoutedEventArgs e)
+    {
+        await ShowInvitationsAsync();
+    }
+
     private async void OrganizationComboBox_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_changingOrganization || OrganizationComboBox.SelectedItem is not OrganizationInfo organization)
@@ -124,13 +183,35 @@ public partial class MainWindow
     private void SignOutButton_OnClick(object sender, RoutedEventArgs e)
     {
         _organizationLoadVersion++;
+        _presenceTimer.Stop();
+        _memberLoginOrganizations.Clear();
+        _lastUsageAnalyticsViewKey = null;
+        _presenceFailureLogged = false;
         _apiClient?.Dispose();
         _apiClient = null;
         _account = null;
+        _activeOrganization = null;
+        _accountSettings = null;
+        _accountSecurityStatus = null;
+        _organizations = [];
+        _inventoryDefaults = null;
+        _securityPrivacyPreferences = null;
+        _usageAnalyticsEnabled = null;
         _challengeToken = null;
         _registrationEmail = null;
         _products = [];
+        _purchaseOrders = [];
+        _organizationMembers = [];
+        SetNotificationBadge(0);
+        _saleCart.Clear();
+        _activePage = "Dashboard";
+        _workspaceSearchBox = null;
+        _workspaceInventoryGrid = null;
+        GlobalSearchBox.Clear();
         OrganizationComboBox.ItemsSource = null;
+        TopBarUserName.Text = "StockWise account";
+        TopBarUserRole.Text = "Workspace member";
+        TopBarInitials.Text = "S";
         PasswordBox.Clear();
         TwoFactorCodeBox.Clear();
         LoginMessage.Text = "";
@@ -139,10 +220,14 @@ public partial class MainWindow
         WorkspaceView.Visibility = Visibility.Collapsed;
         OrganizationSetupView.Visibility = Visibility.Collapsed;
         LoginView.Visibility = Visibility.Visible;
-        TwoFactorPanel.Visibility = Visibility.Collapsed;
-        RegistrationPanel.Visibility = Visibility.Collapsed;
-        RegistrationVerifyPanel.Visibility = Visibility.Collapsed;
-        SignInPanel.Visibility = Visibility.Visible;
-        EmailBox.Focus();
+        if (_registrationLayoutActive)
+        {
+            TransitionAuthenticationLayout(showRegistration: false);
+        }
+        else
+        {
+            SetAuthenticationPanels(showRegistration: false);
+            EmailBox.Focus();
+        }
     }
 }

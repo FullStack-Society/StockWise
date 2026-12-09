@@ -11,9 +11,21 @@ PostgreSQL or require the web application's private API key.
 - Sign in with Google using the system browser and a localhost OAuth callback.
 - Complete authenticator or recovery-code verification when two-factor
   authentication is enabled.
-- Select an organization or create one for an account that has none.
-- View inventory totals and products at or below their reorder point.
-- Search the inventory by product name, SKU, or category and refresh live data.
+- Select, create, and manage organizations; review invitations and manage
+  members, roles, and ownership.
+- View dashboard activity, inventory summaries, low-stock alerts, and purchase
+  order summaries.
+- Search, filter, create, edit, and delete inventory products and categories;
+  import and export product CSV files; review movement history; adjust stock,
+  issue stock, and record stocktakes.
+- Create, edit, receive, and delete purchase orders, review their history, and
+  filter orders by date.
+- Build sales carts, scan UPCs with a keyboard-wedge scanner, complete cash,
+  card, or QR sales, and configure/view the merchant payment QR.
+- Generate and export inventory reports and review stock movement analytics.
+- Update account profile and preferences, change passwords, configure
+  two-factor authentication and privacy settings, update a profile picture,
+  and deactivate the account.
 
 ## Google sign-in configuration
 
@@ -33,38 +45,49 @@ one-time state and nonce, and a temporary loopback listener bound to
 `127.0.0.1`. The loopback listener closes after the Google callback or after
 five minutes.
 
-## Web design alignment
+## Web feature alignment
 
-The desktop sign-in and workspace use the web app's brand panel, dark palette,
-teal-to-orange background, orange accent, glass-style borders, sidebar and
-top-bar proportions, dashboard stat cards, and inventory table styling. The
-desktop-specific API URL is kept outside the sign-in card. Dashboard and
-inventory are the workspace screens currently implemented in the desktop app;
-the other web sections are not yet available there.
+The desktop provides native WPF workflows for the main web workspace features
+and uses the StockWise API for shared data and account actions. It retains a
+desktop-specific dark WPF layout. Camera-based barcode scanning and browser
+specific interactions are not available; USB/Bluetooth keyboard-wedge barcode
+scanners work through the UPC search field. Saved appearance preferences are
+stored by the API, but the WPF palette, density, date formatting, and currency
+display do not yet adapt to those settings.
 
 ## Project structure
 
 ```text
 StockWise_desktop/
-├── Models/                          # API response and domain models
+├── Models/
+│   └── Api/                         # API DTOs grouped by feature
 ├── Resources/
 │   └── Theme.xaml                   # Shared colors and WPF control styles
 ├── Services/
-│   └── Api/                         # HTTP client, domain requests, API errors
+│   ├── Api/                         # HTTP client and feature-specific API calls
+│   └── GoogleOAuthClient.cs         # Desktop Google OAuth flow
 ├── Views/
 │   ├── MainWindow.xaml              # Application view and layout
 │   ├── MainWindow.xaml.cs           # Window initialization and shared state
 │   ├── MainWindow.Authentication.cs # Sign-in and 2FA interactions
 │   ├── MainWindow.Organization.cs   # Organization setup and selection
-│   └── MainWindow.Workspace.cs      # Dashboard, inventory, and navigation
+│   ├── MainWindow.Workspace.cs      # Navigation and workspace loading
+│   └── Workspace/                   # Workspace pages split by feature
+│       ├── MainWindow.Dashboard.cs
+│       ├── MainWindow.Inventory*.cs
+│       ├── MainWindow.Orders.cs
+│       ├── MainWindow.Sales.cs
+│       ├── MainWindow.Reports.cs
+│       ├── MainWindow.Users.cs
+│       └── MainWindow.Settings.cs
 ├── App.xaml                         # Application startup and shared resources
 └── StockWise.Desktop.csproj
 ```
 
 The window's partial code files are grouped by feature so authentication,
-organization selection, and workspace behavior can be debugged independently.
-API requests are grouped by domain; transport, response parsing, and API error
-messages have separate files.
+organization selection, and each workspace workflow can be understood and
+maintained independently. API requests and response models are also split by
+domain. The project automatically includes these nested C# files.
 
 ## Run locally
 

@@ -1,17 +1,23 @@
 <Window x:Class="StockWise.Desktop.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="StockWise Desktop" Height="820" Width="1320" MinHeight="700" MinWidth="1000"
+        Title="StockWise" Height="820" Width="1360" MinHeight="700" MinWidth="1000"
         WindowStartupLocation="CenterScreen" Background="#050A12" Foreground="#FFFFFF"
-        FontFamily="Segoe UI">
+        FontFamily="Segoe UI" PreviewKeyDown="MainWindow_OnPreviewKeyDown">
     <Grid>
-        <Grid x:Name="LoginView" Visibility="Visible">
+        <Grid x:Name="LoginView" Visibility="Visible" ClipToBounds="True">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="53*"/>
-                <ColumnDefinition Width="47*"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
-            <Border Grid.Column="0" Background="#050A12" Padding="64,56">
-                <StackPanel VerticalAlignment="Center" MaxWidth="470">
+            <Border x:Name="AuthenticationBrandPanel" Grid.Column="0"
+                    Background="#050A12" Padding="64,56">
+                <Border.RenderTransform>
+                    <TranslateTransform/>
+                </Border.RenderTransform>
+                <Grid>
+                <StackPanel x:Name="SignInBrandContent"
+                            VerticalAlignment="Center" MaxWidth="470">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <Border Width="54" Height="54" BorderBrush="#B3FFFFFF"
                                 BorderThickness="1" Background="#0B121A" Padding="9">
@@ -92,8 +98,97 @@
                         </Border>
                     </StackPanel>
                 </StackPanel>
+                <StackPanel x:Name="RegistrationBrandContent" Visibility="Collapsed"
+                            VerticalAlignment="Center" MaxWidth="470">
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                        <Border Width="54" Height="54" BorderBrush="#E07A2E"
+                                BorderThickness="1" Background="#0B121A" Padding="9">
+                            <Canvas Width="34" Height="34">
+                                <Path Data="M2,31 L34,31" Stroke="#E07A2E" StrokeThickness="1"/>
+                                <Rectangle Canvas.Left="2" Canvas.Top="22" Width="6" Height="9"
+                                           Fill="#E07A2E"/>
+                                <Rectangle Canvas.Left="13" Canvas.Top="17" Width="6" Height="14"
+                                           Fill="#B8E07A2E"/>
+                                <Rectangle Canvas.Left="24" Canvas.Top="11" Width="6" Height="20"
+                                           Fill="#7AE07A2E"/>
+                                <Path Data="M2,17 L12,12 L20,15 L32,5 M27,5 L32,5 L32,10"
+                                      Stroke="#FFFFFF" StrokeThickness="1.5"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                      StrokeLineJoin="Round"/>
+                            </Canvas>
+                        </Border>
+                        <TextBlock Text="StockWise" FontSize="22" FontWeight="SemiBold"
+                                   Margin="14,0,0,0" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <TextBlock Text="GET STARTED WITH STOCKWISE"
+                               Foreground="#E07A2E" FontSize="11" FontWeight="Bold"
+                               HorizontalAlignment="Right" Margin="0,48,0,0"/>
+                    <TextBlock Text="Build a clearer picture of your stock."
+                               FontSize="34" FontWeight="Bold" LineHeight="41"
+                               TextAlignment="Right" Margin="0,14,0,0"
+                               TextWrapping="Wrap"/>
+                    <TextBlock Text="Create an account to set up your organization or join one by invitation. Keep your products, stock status, and team access together."
+                               Foreground="#99FFFFFF" FontSize="15" LineHeight="25"
+                               TextAlignment="Right" Margin="0,14,0,0"
+                               TextWrapping="Wrap"/>
+                    <StackPanel Margin="0,28,0,0">
+                        <Border BorderBrush="#B3FFFFFF" BorderThickness="1" Height="42"
+                                Padding="12,0" Margin="0,0,0,10">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Border Width="16" Height="16" BorderBrush="#B3FFFFFF"
+                                        BorderThickness="1" Margin="0,0,12,0">
+                                    <TextBlock Text="✓" FontSize="10" HorizontalAlignment="Center"
+                                               VerticalAlignment="Center"/>
+                                </Border>
+                                <TextBlock Text="Set up products and categories in one catalog"
+                                           FontSize="13" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+                        <Border BorderBrush="#B3FFFFFF" BorderThickness="1" Height="42"
+                                Padding="12,0" Margin="0,0,0,10">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Border Width="16" Height="16" BorderBrush="#B3FFFFFF"
+                                        BorderThickness="1" Margin="0,0,12,0">
+                                    <TextBlock Text="✓" FontSize="10" HorizontalAlignment="Center"
+                                               VerticalAlignment="Center"/>
+                                </Border>
+                                <TextBlock Text="Bring in existing products with CSV import"
+                                           FontSize="13" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+                        <Border BorderBrush="#B3FFFFFF" BorderThickness="1" Height="42"
+                                Padding="12,0" Margin="0,0,0,10">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Border Width="16" Height="16" BorderBrush="#B3FFFFFF"
+                                        BorderThickness="1" Margin="0,0,12,0">
+                                    <TextBlock Text="✓" FontSize="10" HorizontalAlignment="Center"
+                                               VerticalAlignment="Center"/>
+                                </Border>
+                                <TextBlock Text="Spot low-stock items sooner"
+                                           FontSize="13" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+                        <Border BorderBrush="#B3FFFFFF" BorderThickness="1" Height="42"
+                                Padding="12,0">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Border Width="16" Height="16" BorderBrush="#B3FFFFFF"
+                                        BorderThickness="1" Margin="0,0,12,0">
+                                    <TextBlock Text="✓" FontSize="10" HorizontalAlignment="Center"
+                                               VerticalAlignment="Center"/>
+                                </Border>
+                                <TextBlock Text="Invite teammates as managers or staff"
+                                           FontSize="13" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </StackPanel>
+                </Grid>
             </Border>
-            <Grid Grid.Column="1">
+            <Grid x:Name="AuthenticationFormPanel" Grid.Column="1"
+                  ClipToBounds="True">
+                <Grid.RenderTransform>
+                    <TranslateTransform/>
+                </Grid.RenderTransform>
                 <Border>
                     <Border.Background>
                         <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
@@ -119,10 +214,13 @@
                         <BlurEffect Radius="90"/>
                     </Border.Effect>
                 </Border>
-                <Border Width="420" Padding="32"
+                <Border x:Name="AuthenticationCardBorder" Width="420" Padding="32"
                         Background="#33000000" BorderBrush="#40FFFFFF"
                         BorderThickness="1" HorizontalAlignment="Center"
                         VerticalAlignment="Center">
+                    <Border.RenderTransform>
+                        <TranslateTransform/>
+                    </Border.RenderTransform>
                     <Border.Effect>
                         <DropShadowEffect BlurRadius="35" ShadowDepth="12"
                                           Opacity="0.32" Color="#000000"/>
@@ -134,78 +232,302 @@
                                        Foreground="#99FFFFFF" Margin="0,4,0,22"
                                        FontSize="14"/>
                             <TextBlock Text="Email" FontSize="13" FontWeight="Medium"/>
-                            <TextBox x:Name="EmailBox" Margin="0,8,0,14"
-                                     ToolTip="Use the Gmail address linked to your StockWise account."/>
-                            <TextBlock Text="password" FontSize="13" FontWeight="Medium"/>
-                            <PasswordBox x:Name="PasswordBox" Margin="0,8,0,0"
-                                         KeyDown="PasswordBox_OnKeyDown"/>
-                            <Grid Margin="0,10,0,0">
-                                <CheckBox Content="Remember me"
-                                          Foreground="#FFFFFF" FontSize="11"
-                                          HorizontalAlignment="Left"/>
-                                <TextBlock Text="Forgot password?"
-                                           Foreground="#E07A2E" FontSize="11"
-                                           HorizontalAlignment="Right"/>
+                            <Grid Margin="0,8,0,14">
+                                <TextBox x:Name="EmailBox" Height="44"
+                                         Padding="36,0,12,0"
+                                         ToolTip="Use the Gmail address linked to your StockWise account."/>
+                                <TextBlock Text="email@gmail.com" Foreground="#99FFFFFF"
+                                           Margin="38,0,0,0" VerticalAlignment="Center"
+                                           IsHitTestVisible="False">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Text, ElementName=EmailBox}"
+                                                             Value="">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <Canvas Width="16" Height="16" Margin="12,0,0,0"
+                                        HorizontalAlignment="Left" VerticalAlignment="Center"
+                                        IsHitTestVisible="False">
+                                    <Rectangle Width="14" Height="10" Canvas.Top="3"
+                                               Stroke="#B3FFFFFF" StrokeThickness="1"/>
+                                    <Path Data="M 1,4 L 8,9 L 15,4" Stroke="#B3FFFFFF"
+                                          StrokeThickness="1" Fill="Transparent"/>
+                                </Canvas>
                             </Grid>
-                            <TextBlock Text="This desktop session ends when the app closes."
-                                       Foreground="#99FFFFFF" FontSize="11"
-                                       Margin="0,14,0,0"/>
+                            <TextBlock Text="password" FontSize="13" FontWeight="Medium"/>
+                            <Grid Margin="0,8,0,0">
+                                <PasswordBox x:Name="PasswordBox"
+                                             Tag="{Binding ElementName=VisiblePasswordBox}"
+                                             Padding="36,0,48,0"
+                                             KeyDown="PasswordBox_OnKeyDown"
+                                             PasswordChanged="PasswordBox_OnPasswordChanged"/>
+                                <TextBox x:Name="VisiblePasswordBox"
+                                         Tag="{Binding ElementName=PasswordBox}"
+                                         Visibility="Collapsed"
+                                         Padding="36,0,48,0"
+                                         KeyDown="PasswordBox_OnKeyDown"
+                                         TextChanged="VisiblePasswordBox_OnTextChanged"/>
+                                <Canvas Width="16" Height="16" Margin="12,0,0,0"
+                                        HorizontalAlignment="Left" VerticalAlignment="Center"
+                                        IsHitTestVisible="False">
+                                    <Rectangle Canvas.Left="2" Canvas.Top="7" Width="12" Height="8"
+                                               Stroke="#B3FFFFFF" StrokeThickness="1"/>
+                                    <Path Data="M 4,7 L 4,5 A 4,4 0 0 1 12,5 L 12,7"
+                                          Stroke="#B3FFFFFF" StrokeThickness="1"
+                                          Fill="Transparent"/>
+                                </Canvas>
+                                <Button x:Name="PasswordVisibilityButton"
+                                        Tag="{Binding ElementName=PasswordBox}"
+                                        Click="PasswordVisibilityButton_OnClick"
+                                        HorizontalAlignment="Right" VerticalAlignment="Center"
+                                        Width="44" Height="30" Padding="0"
+                                        Background="Transparent" BorderThickness="0"
+                                        Foreground="#99FFFFFF" FontSize="10"
+                                        ToolTip="Show password"
+                                        AutomationProperties.Name="Show password">
+                                    <Viewbox Width="16" Height="16">
+                                        <Grid Width="16" Height="16">
+                                            <Path Data="M 1,8 C 3.5,3 12.5,3 15,8 C 12.5,13 3.5,13 1,8 Z"
+                                                  Stroke="#B3FFFFFF" StrokeThickness="1"
+                                                  Fill="Transparent"/>
+                                            <Ellipse Width="4" Height="4"
+                                                     Stroke="#B3FFFFFF" StrokeThickness="1"
+                                                     HorizontalAlignment="Center"
+                                                     VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Viewbox>
+                                </Button>
+                            </Grid>
+                            <Grid Margin="0,10,0,0">
+                                <StackPanel HorizontalAlignment="Left">
+                                    <CheckBox Content="Remember me" Margin="0"
+                                              Foreground="#FFFFFF" FontSize="11"/>
+                                    <TextBlock Text="This desktop session ends when the app closes."
+                                               Foreground="#99FFFFFF" FontSize="10"
+                                               Margin="0,3,0,0"/>
+                                </StackPanel>
+                                <Button x:Name="ForgotPasswordButton"
+                                        Click="ForgotPasswordButton_OnClick"
+                                        Foreground="#FFFFFF" FontSize="11"
+                                        HorizontalAlignment="Right"
+                                        Background="Transparent" BorderThickness="0"
+                                        Padding="0" VerticalAlignment="Top">
+                                    <TextBlock Text="Forgot password?"
+                                               TextDecorations="Underline"
+                                               Foreground="#FFFFFF" FontSize="11"/>
+                                </Button>
+                            </Grid>
                             <Button x:Name="SignInButton" Content="Sign in"
-                                    Style="{StaticResource PrimaryButton}"
-                                    Click="SignInButton_OnClick" Height="42" Margin="0,20,0,0"/>
+                                    Click="SignInButton_OnClick" Height="42" Margin="0,24,0,0"
+                                    Background="#000000" BorderBrush="#000000"
+                                    FontWeight="SemiBold"/>
                             <TextBlock x:Name="LoginMessage" Foreground="#FF777E"
-                                       TextWrapping="Wrap" Margin="0,10,0,0"/>
-                            <Grid Margin="0,16,0,0">
+                                       TextWrapping="Wrap" Margin="0,0,0,0"/>
+                            <Grid Margin="0,10,0,0">
                                 <Border Height="1" Background="#B3FFFFFF"
                                         VerticalAlignment="Center"/>
                                 <TextBlock Text="or" Background="#0F1821" Foreground="#99FFFFFF"
                                            FontSize="11" Padding="10,0"
                                            HorizontalAlignment="Center"/>
                             </Grid>
-                            <Button x:Name="GoogleSignInButton" Content="Continue with Google"
-                                    Click="GoogleSignInButton_OnClick" Height="42"
-                                    Margin="0,16,0,0" Background="#FFFFFF"
-                                    Foreground="#202124" BorderBrush="#FFFFFF"/>
+                            <Button x:Name="GoogleSignInButton"
+                                    Style="{StaticResource GoogleButton}"
+                                    Click="GoogleSignInButton_OnClick">
+                                <StackPanel Orientation="Horizontal"
+                                            HorizontalAlignment="Center"
+                                            VerticalAlignment="Center">
+                                    <TextBlock Text="G" Foreground="#4285F4"
+                                               FontSize="17" FontWeight="Bold"
+                                               VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                    <TextBlock Text="Sign in with Google"
+                                               Foreground="#202124"
+                                               VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"
                                         Margin="0,16,0,0">
                                 <TextBlock Text="New to StockWise? " Foreground="#FFFFFF"
                                            FontSize="12" VerticalAlignment="Center"/>
-                                <Button x:Name="OpenRegistrationButton" Content="Create an account"
+                                <Button x:Name="OpenRegistrationButton"
                                         Click="OpenRegistrationButton_OnClick"
                                         Foreground="#E07A2E" Background="Transparent"
-                                        BorderThickness="0" Padding="0" FontSize="12"/>
+                                        BorderThickness="0" Padding="0" FontSize="12">
+                                    <TextBlock Text="Create an account"
+                                               TextDecorations="Underline"
+                                               Foreground="#E07A2E" FontSize="12"/>
+                                </Button>
                             </StackPanel>
                         </StackPanel>
                         <StackPanel x:Name="RegistrationPanel" Visibility="Collapsed">
                             <TextBlock Text="Create your StockWise account" FontSize="22"
                                        FontWeight="SemiBold"/>
                             <TextBlock Text="Enter your details to create your account."
-                                       Foreground="#99FFFFFF" Margin="0,4,0,18"
+                                       Foreground="#99FFFFFF" Margin="0,4,0,14"
                                        FontSize="13" TextWrapping="Wrap"/>
-                            <TextBlock Text="Full name" FontSize="13" FontWeight="Medium"/>
-                            <TextBox x:Name="RegistrationNameBox" Margin="0,8,0,12"
-                                     MaxLength="160"/>
-                            <TextBlock Text="Gmail address" FontSize="13" FontWeight="Medium"/>
-                            <TextBox x:Name="RegistrationEmailBox" Margin="0,8,0,12"
-                                     MaxLength="254"/>
+                            <Grid Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="12"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <TextBlock Text="First name" FontSize="13" FontWeight="Medium"/>
+                                <TextBlock Grid.Column="2" Text="Last name"
+                                           FontSize="13" FontWeight="Medium"/>
+                                <Grid Grid.Row="1" Margin="0,8,0,0">
+                                    <TextBox x:Name="RegistrationFirstNameBox" MaxLength="80"
+                                             Height="38" Padding="36,0,12,0"/>
+                                    <Canvas Width="16" Height="16" Margin="12,0,0,0"
+                                            HorizontalAlignment="Left"
+                                            VerticalAlignment="Center"
+                                            IsHitTestVisible="False">
+                                        <Ellipse Canvas.Left="5" Canvas.Top="1" Width="6" Height="6"
+                                                 Stroke="#B3FFFFFF" StrokeThickness="1"/>
+                                        <Path Data="M 2,15 C 2,11 5,9 8,9 C 11,9 14,11 14,15"
+                                              Stroke="#B3FFFFFF" StrokeThickness="1"
+                                              Fill="Transparent"/>
+                                    </Canvas>
+                                </Grid>
+                                <Grid Grid.Row="1" Grid.Column="2" Margin="0,8,0,0">
+                                    <TextBox x:Name="RegistrationLastNameBox" MaxLength="80"
+                                             Height="38" Padding="36,0,12,0"/>
+                                    <Canvas Width="16" Height="16" Margin="12,0,0,0"
+                                            HorizontalAlignment="Left"
+                                            VerticalAlignment="Center"
+                                            IsHitTestVisible="False">
+                                        <Ellipse Canvas.Left="5" Canvas.Top="1" Width="6" Height="6"
+                                                 Stroke="#B3FFFFFF" StrokeThickness="1"/>
+                                        <Path Data="M 2,15 C 2,11 5,9 8,9 C 11,9 14,11 14,15"
+                                              Stroke="#B3FFFFFF" StrokeThickness="1"
+                                              Fill="Transparent"/>
+                                    </Canvas>
+                                </Grid>
+                            </Grid>
+                            <TextBlock Text="Email" FontSize="13" FontWeight="Medium"/>
+                            <Grid Margin="0,8,0,12">
+                                <TextBox x:Name="RegistrationEmailBox" MaxLength="254"
+                                         Height="38" Padding="36,0,12,0"
+                                         ToolTip="Enter your Gmail address."/>
+                                <TextBlock Text="name@gmail.com" Foreground="#99FFFFFF"
+                                           Margin="38,0,0,0" VerticalAlignment="Center"
+                                           IsHitTestVisible="False">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Text, ElementName=RegistrationEmailBox}"
+                                                             Value="">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <Canvas Width="16" Height="16" Margin="12,0,0,0"
+                                        HorizontalAlignment="Left" VerticalAlignment="Center"
+                                        IsHitTestVisible="False">
+                                    <Rectangle Width="14" Height="10" Canvas.Top="3"
+                                               Stroke="#B3FFFFFF" StrokeThickness="1"/>
+                                    <Path Data="M 1,4 L 8,9 L 15,4" Stroke="#B3FFFFFF"
+                                          StrokeThickness="1" Fill="Transparent"/>
+                                </Canvas>
+                            </Grid>
                             <TextBlock Text="Password" FontSize="13" FontWeight="Medium"/>
-                            <PasswordBox x:Name="RegistrationPasswordBox" Margin="0,8,0,0"
-                                         MaxLength="128"/>
+                            <Grid Margin="0,8,0,0">
+                                <PasswordBox x:Name="RegistrationPasswordBox"
+                                             Tag="{Binding ElementName=VisibleRegistrationPasswordBox}"
+                                             MaxLength="128" Height="38" Padding="36,0,12,0"
+                                             PasswordChanged="PasswordBox_OnPasswordChanged"/>
+                                <TextBox x:Name="VisibleRegistrationPasswordBox"
+                                         Tag="{Binding ElementName=RegistrationPasswordBox}"
+                                         Visibility="Collapsed" MaxLength="128" Height="38"
+                                         Padding="36,0,12,0"
+                                         TextChanged="VisiblePasswordBox_OnTextChanged"/>
+                                <Canvas Width="16" Height="16" Margin="12,0,0,0"
+                                        HorizontalAlignment="Left" VerticalAlignment="Center"
+                                        IsHitTestVisible="False">
+                                    <Rectangle Canvas.Left="2" Canvas.Top="7" Width="12" Height="8"
+                                               Stroke="#B3FFFFFF" StrokeThickness="1"/>
+                                    <Path Data="M 4,7 L 4,5 A 4,4 0 0 1 12,5 L 12,7"
+                                          Stroke="#B3FFFFFF" StrokeThickness="1"
+                                          Fill="Transparent"/>
+                                </Canvas>
+                            </Grid>
                             <TextBlock Text="Use 8–128 characters, including a capital letter and a special character."
                                        Foreground="#99FFFFFF" FontSize="10"
-                                       TextWrapping="Wrap" Margin="0,6,0,12"/>
+                                       TextWrapping="Wrap" Margin="0,6,0,10"/>
                             <TextBlock Text="Confirm password" FontSize="13" FontWeight="Medium"/>
-                            <PasswordBox x:Name="RegistrationConfirmPasswordBox"
-                                         Margin="0,8,0,0" MaxLength="128"/>
+                            <Grid Margin="0,8,0,0">
+                                <PasswordBox x:Name="RegistrationConfirmPasswordBox"
+                                             Tag="{Binding ElementName=VisibleRegistrationConfirmPasswordBox}"
+                                             MaxLength="128" Height="38" Padding="36,0,12,0"
+                                             PasswordChanged="PasswordBox_OnPasswordChanged"/>
+                                <TextBox x:Name="VisibleRegistrationConfirmPasswordBox"
+                                         Tag="{Binding ElementName=RegistrationConfirmPasswordBox}"
+                                         Visibility="Collapsed" MaxLength="128" Height="38"
+                                         Padding="36,0,12,0"
+                                         TextChanged="VisiblePasswordBox_OnTextChanged"/>
+                                <Canvas Width="16" Height="16" Margin="12,0,0,0"
+                                        HorizontalAlignment="Left" VerticalAlignment="Center"
+                                        IsHitTestVisible="False">
+                                    <Rectangle Canvas.Left="2" Canvas.Top="7" Width="12" Height="8"
+                                               Stroke="#B3FFFFFF" StrokeThickness="1"/>
+                                    <Path Data="M 4,7 L 4,5 A 4,4 0 0 1 12,5 L 12,7"
+                                          Stroke="#B3FFFFFF" StrokeThickness="1"
+                                          Fill="Transparent"/>
+                                </Canvas>
+                            </Grid>
+                            <CheckBox x:Name="RegistrationShowPasswordsCheckBox"
+                                      Content="Show both passwords"
+                                      Click="RegistrationPasswordVisibilityButton_OnClick"
+                                      Margin="0,8,0,0" FontSize="11"
+                                      ToolTip="Show or hide both password fields"/>
                             <TextBlock x:Name="RegistrationMessage" Foreground="#FF777E"
-                                       TextWrapping="Wrap" Margin="0,10,0,0"/>
+                                       TextWrapping="Wrap" Margin="0,8,0,0"/>
                             <Button x:Name="CreateAccountButton" Content="Create account"
-                                    Style="{StaticResource PrimaryButton}"
                                     Click="CreateAccountButton_OnClick" Height="42"
-                                    Margin="0,16,0,0"/>
-                            <Button Content="Back to sign in"
-                                    Click="BackToSignInButton_OnClick"
-                                    Height="38" Margin="0,8,0,0"/>
+                                    Margin="0,12,0,0" Background="#000000"
+                                    BorderBrush="#000000" FontWeight="SemiBold"/>
+                            <Grid Margin="0,14,0,0">
+                                <Border Height="1" Background="#B3FFFFFF"
+                                        VerticalAlignment="Center"/>
+                                <TextBlock Text="or" Background="#0F1821" Foreground="#99FFFFFF"
+                                           FontSize="11" Padding="10,0"
+                                           HorizontalAlignment="Center"/>
+                            </Grid>
+                            <Button x:Name="RegistrationGoogleButton"
+                                    Style="{StaticResource GoogleButton}"
+                                    Click="RegistrationGoogleButton_OnClick">
+                                <StackPanel Orientation="Horizontal"
+                                            HorizontalAlignment="Center"
+                                            VerticalAlignment="Center">
+                                    <TextBlock Text="G" Foreground="#4285F4"
+                                               FontSize="17" FontWeight="Bold"
+                                               VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                    <TextBlock Text="Sign up with Google"
+                                               Foreground="#202124"
+                                               VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"
+                                        Margin="0,14,0,0">
+                                <TextBlock Text="Already have an account? "
+                                           Foreground="#FFFFFF" FontSize="12"
+                                           VerticalAlignment="Center"/>
+                                <Button Content="Sign in"
+                                        Click="BackToSignInButton_OnClick"
+                                        Foreground="#FFFFFF" Background="Transparent"
+                                        BorderThickness="0" Padding="0" FontSize="12"/>
+                            </StackPanel>
                         </StackPanel>
                         <StackPanel x:Name="RegistrationVerifyPanel" Visibility="Collapsed">
                             <TextBlock Text="Verify your Gmail" FontSize="22"
@@ -253,6 +575,86 @@
                             <TextBlock x:Name="TwoFactorMessage" Foreground="#FF777E"
                                        TextWrapping="Wrap" Margin="0,10,0,0"/>
                         </StackPanel>
+                        <StackPanel x:Name="ForgotPasswordPanel" Visibility="Collapsed">
+                            <TextBlock Text="Forgot password?" FontSize="22" FontWeight="SemiBold"/>
+                            <TextBlock Text="Enter your account email. If it matches, StockWise will send a reset link."
+                                       Foreground="#99FFFFFF" Margin="0,6,0,18"
+                                       FontSize="13" TextWrapping="Wrap"/>
+                            <TextBlock Text="Email" FontSize="13" FontWeight="Medium"/>
+                            <TextBox x:Name="ForgotPasswordEmailBox" Margin="0,8,0,0"/>
+                            <TextBlock x:Name="ForgotPasswordMessage" Foreground="#FF777E"
+                                       TextWrapping="Wrap" Margin="0,10,0,0"/>
+                            <Button Content="Send reset link" Style="{StaticResource PrimaryButton}"
+                                    Click="RequestPasswordResetButton_OnClick"
+                                    Height="42" Margin="0,16,0,0"/>
+                            <Button Content="I have a reset token"
+                                    Click="OpenResetPasswordPanel_OnClick"
+                                    Height="38" Margin="0,8,0,0"/>
+                            <Button Content="Back to sign in" Click="BackToSignInButton_OnClick"
+                                    Height="38" Margin="0,8,0,0"/>
+                        </StackPanel>
+                        <StackPanel x:Name="ResetPasswordPanel" Visibility="Collapsed">
+                            <TextBlock Text="Create a new password" FontSize="22" FontWeight="SemiBold"/>
+                            <TextBlock Text="Paste the token from your password-reset link, then choose a new password."
+                                       Foreground="#99FFFFFF" Margin="0,6,0,18"
+                                       FontSize="13" TextWrapping="Wrap"/>
+                            <TextBlock Text="Reset token" FontSize="13" FontWeight="Medium"/>
+                            <TextBox x:Name="ResetPasswordTokenBox" Margin="0,8,0,12"/>
+                            <TextBlock Text="New password" FontSize="13" FontWeight="Medium"/>
+                            <Grid Margin="0,8,0,12">
+                                <PasswordBox x:Name="ResetNewPasswordBox"
+                                             Tag="{Binding ElementName=VisibleResetNewPasswordBox}"
+                                             MaxLength="128"
+                                             Padding="12,0,48,0"
+                                             PasswordChanged="PasswordBox_OnPasswordChanged"/>
+                                <TextBox x:Name="VisibleResetNewPasswordBox"
+                                         Tag="{Binding ElementName=ResetNewPasswordBox}"
+                                         Visibility="Collapsed"
+                                         MaxLength="128" Padding="12,0,48,0"
+                                         TextChanged="VisiblePasswordBox_OnTextChanged"/>
+                                <Button Content="Show"
+                                        Tag="{Binding ElementName=ResetNewPasswordBox}"
+                                        Click="ResetNewPasswordVisibilityButton_OnClick"
+                                        HorizontalAlignment="Right" VerticalAlignment="Center"
+                                        Width="44" Height="30" Padding="0"
+                                        Background="Transparent" BorderThickness="0"
+                                        Foreground="#99FFFFFF" FontSize="10"
+                                        ToolTip="Show password"
+                                        AutomationProperties.Name="Show password"/>
+                            </Grid>
+                            <TextBlock Text="Confirm new password" FontSize="13" FontWeight="Medium"/>
+                            <Grid Margin="0,8,0,0">
+                                <PasswordBox x:Name="ResetConfirmPasswordBox"
+                                             Tag="{Binding ElementName=VisibleResetConfirmPasswordBox}"
+                                             MaxLength="128"
+                                             Padding="12,0,48,0"
+                                             PasswordChanged="PasswordBox_OnPasswordChanged"/>
+                                <TextBox x:Name="VisibleResetConfirmPasswordBox"
+                                         Tag="{Binding ElementName=ResetConfirmPasswordBox}"
+                                         Visibility="Collapsed"
+                                         MaxLength="128" Padding="12,0,48,0"
+                                         TextChanged="VisiblePasswordBox_OnTextChanged"/>
+                                <Button Content="Show"
+                                        Tag="{Binding ElementName=ResetConfirmPasswordBox}"
+                                        Click="ResetConfirmPasswordVisibilityButton_OnClick"
+                                        HorizontalAlignment="Right" VerticalAlignment="Center"
+                                        Width="44" Height="30" Padding="0"
+                                        Background="Transparent" BorderThickness="0"
+                                        Foreground="#99FFFFFF" FontSize="10"
+                                        ToolTip="Show password"
+                                        AutomationProperties.Name="Show password"/>
+                            </Grid>
+                            <TextBlock Text="Use at least 12 characters, including a capital letter and a special character."
+                                       Foreground="#99FFFFFF" FontSize="10"
+                                       TextWrapping="Wrap" Margin="0,6,0,0"/>
+                            <TextBlock x:Name="ResetPasswordMessage" Foreground="#FF777E"
+                                       TextWrapping="Wrap" Margin="0,10,0,0"/>
+                            <Button Content="Set new password" Style="{StaticResource PrimaryButton}"
+                                    Click="ResetPasswordButton_OnClick"
+                                    Height="42" Margin="0,16,0,0"/>
+                            <Button Content="Back to sign in" Click="BackToSignInButton_OnClick"
+                                    Height="38" Margin="0,8,0,0"/>
+                        </StackPanel>
                     </Grid>
                 </Border>
             </Grid>
@@ -272,6 +674,9 @@
                     <TextBox x:Name="OrganizationNameBox" Margin="0,0,0,18"/>
                     <Button Content="Create organization" Style="{StaticResource PrimaryButton}"
                             Click="CreateOrganizationButton_OnClick" Height="46"/>
+                    <Button Content="Review invitations"
+                            Click="ReviewInvitationsButton_OnClick" Height="40"
+                            Margin="0,10,0,0"/>
                     <Button Content="Sign out" Click="SignOutButton_OnClick" Margin="0,10,0,0"/>
                     <TextBlock x:Name="OrganizationSetupMessage" Foreground="#FF9B8F"
                                TextWrapping="Wrap" Margin="0,16,0,0"/>
@@ -281,12 +686,12 @@
 
         <Grid x:Name="WorkspaceView" Visibility="Collapsed">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="240"/>
+                <ColumnDefinition Width="215"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
             <Border Grid.Column="0" Background="#07090D" BorderBrush="#24FFFFFF"
                     BorderThickness="0,0,1,0">
-                <Grid Margin="20">
+                <Grid Margin="16">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
@@ -309,11 +714,14 @@
                                       StrokeLineJoin="Round"/>
                             </Canvas>
                         </Border>
-                        <TextBlock Text="StockWise" FontSize="20" FontWeight="SemiBold"
-                                   VerticalAlignment="Center" Margin="10,0,0,0"/>
+                        <StackPanel VerticalAlignment="Center" Margin="10,0,0,0">
+                            <TextBlock Text="StockWise" FontSize="19" FontWeight="SemiBold"/>
+                            <TextBlock Text="INVENTORY WORKSPACE" Foreground="#99FFFFFF"
+                                       FontSize="8" Margin="0,2,0,0"/>
+                        </StackPanel>
                     </StackPanel>
                     <StackPanel Grid.Row="1">
-                        <TextBlock Text="MAIN MENU" Foreground="#99FFFFFF" FontSize="10"
+                        <TextBlock Text="WORKSPACE" Foreground="#99FFFFFF" FontSize="9"
                                    FontWeight="SemiBold" Margin="14,0,0,12"/>
                         <Button x:Name="DashboardNavButton" Content="▦    Dashboard"
                                 HorizontalContentAlignment="Left" Click="DashboardNavButton_OnClick"
@@ -339,19 +747,21 @@
                     </StackPanel>
                     <StackPanel Grid.Row="2" Margin="0,0,0,8">
                         <Border Height="1" Background="#24FFFFFF" Margin="0,0,0,16"/>
-                        <TextBlock x:Name="SidebarUserName" FontWeight="Medium"
+                        <TextBlock x:Name="SidebarUserName" Visibility="Collapsed"
+                                   FontWeight="Medium"
                                    TextTrimming="CharacterEllipsis"/>
-                        <TextBlock x:Name="SidebarUserEmail" Foreground="#99FFFFFF" FontSize="10"
+                        <TextBlock x:Name="SidebarUserEmail" Visibility="Collapsed"
+                                   Foreground="#99FFFFFF" FontSize="10"
                                    Margin="0,4,0,14" TextTrimming="CharacterEllipsis"/>
-                        <Button Content="Sign out" Click="SignOutButton_OnClick"
-                                HorizontalContentAlignment="Left" Height="44"/>
+                        <Button Content="↪    Sign out" Click="SignOutButton_OnClick"
+                                HorizontalContentAlignment="Left" Height="40"/>
                     </StackPanel>
                 </Grid>
             </Border>
 
             <Grid Grid.Column="1">
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="72"/>
+                    <RowDefinition Height="60"/>
                     <RowDefinition Height="*"/>
                     <RowDefinition Height="28"/>
                 </Grid.RowDefinitions>
@@ -365,23 +775,94 @@
                     </LinearGradientBrush>
                 </Grid.Background>
                 <Border Grid.Row="0" Background="#080B10" BorderBrush="#24FFFFFF"
-                        BorderThickness="0,0,0,1" Padding="28,0">
+                        BorderThickness="0,0,0,1" Padding="20,0">
                     <Grid>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
                                     VerticalAlignment="Center">
-                            <TextBlock Text="Organization" Foreground="#99FFFFFF"
-                                       VerticalAlignment="Center" Margin="0,0,10,0"/>
-                            <ComboBox x:Name="OrganizationComboBox" Width="220"
+                            <Button Content="Create organization"
+                                    Click="CreateWorkspaceOrganizationButton_OnClick"
+                                    ToolTip="Create an organization" Width="124"
+                                    Margin="0,0,8,0" Padding="8,7"/>
+                            <ComboBox x:Name="OrganizationComboBox" Width="160"
                                       SelectionChanged="OrganizationComboBox_OnSelectionChanged"
-                                      DisplayMemberPath="OrganizationName"
-                                      SelectedValuePath="OrganizationId"/>
-                            <Button Content="Refresh" Click="RefreshButton_OnClick"
-                                    Margin="12,0,0,0" Padding="13,8"/>
+                                      SelectedValuePath="OrganizationId"
+                                      TextSearch.TextPath="OrganizationName">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding OrganizationName}"
+                                                   TextTrimming="CharacterEllipsis"/>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <Button x:Name="WorkspaceNotificationsButton" Width="38" Height="34"
+                                    ToolTip="Review invitations and organization notifications"
+                                    Click="WorkspaceNotificationsButton_OnClick"
+                                    AutomationProperties.Name="Notifications"
+                                    Margin="0,0,12,0">
+                                <Grid Width="20" Height="20">
+                                    <Path Width="18" Height="18"
+                                          HorizontalAlignment="Center"
+                                          VerticalAlignment="Center"
+                                          Data="M12,22 C13.1,22 14,21.1 14,20 H10 C10,21.1 10.9,22 12,22 Z M18,16 V11 C18,7.9 16.4,5.4 13.5,4.7 V4 C13.5,2.9 12.8,2 12,2 C11.2,2 10.5,2.9 10.5,4 V4.7 C7.6,5.4 6,7.9 6,11 V16 L4,18 V19 H20 V18 Z"
+                                          Fill="#FFE2BC"/>
+                                    <Border x:Name="WorkspaceNotificationBadge"
+                                            Background="#E07A2E" CornerRadius="8"
+                                            HorizontalAlignment="Right"
+                                            VerticalAlignment="Top"
+                                            Margin="0,-5,-7,0" Padding="4,1"
+                                            Visibility="Collapsed">
+                                        <TextBlock x:Name="WorkspaceNotificationCountText"
+                                                   Text="0" FontSize="9"
+                                                   FontWeight="Bold"/>
+                                    </Border>
+                                </Grid>
+                            </Button>
+                            <Border Width="34" Height="34" CornerRadius="17"
+                                    Background="#2AE07A2E" BorderBrush="#99E07A2E"
+                                    BorderThickness="1">
+                                <TextBlock x:Name="TopBarInitials" Text="S"
+                                           Foreground="#FFE2BC" FontWeight="Bold"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center"/>
+                            </Border>
+                            <StackPanel Margin="9,0,0,0" VerticalAlignment="Center"
+                                        MaxWidth="140">
+                                <TextBlock x:Name="TopBarUserName" Text="StockWise account"
+                                           FontSize="11" FontWeight="SemiBold"
+                                           TextTrimming="CharacterEllipsis"/>
+                                <TextBlock x:Name="TopBarUserRole" Text="Workspace member"
+                                           Foreground="#99FFFFFF" FontSize="9"
+                                           TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
                         </StackPanel>
-                        <TextBox x:Name="GlobalSearchBox" Width="280" Height="38"
-                                 HorizontalAlignment="Left" VerticalAlignment="Center"
-                                 ToolTip="Search inventory by product, SKU, or category"
-                                 KeyDown="GlobalSearchBox_OnKeyDown"/>
+                        <Grid Width="260" Height="38" HorizontalAlignment="Left"
+                              VerticalAlignment="Center">
+                            <TextBox x:Name="GlobalSearchBox" Height="38"
+                                     HorizontalAlignment="Stretch"
+                                     ToolTip="Search pages, settings, or inventory"
+                                     KeyDown="GlobalSearchBox_OnKeyDown"
+                                     GotKeyboardFocus="GlobalSearchBox_OnGotKeyboardFocus"
+                                     LostKeyboardFocus="GlobalSearchBox_OnLostKeyboardFocus"
+                                     TextChanged="GlobalSearchBox_OnTextChanged"/>
+                            <Grid x:Name="GlobalSearchPlaceholder"
+                                  Margin="12,0,8,0"
+                                  VerticalAlignment="Center" IsHitTestVisible="False">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Search pages and settings..."
+                                           Foreground="#99FFFFFF" FontSize="11"
+                                           TextTrimming="CharacterEllipsis"
+                                           VerticalAlignment="Center"/>
+                                <Border BorderBrush="#40FFFFFF" BorderThickness="1"
+                                        Grid.Column="1" Margin="12,0,0,0"
+                                        Padding="4,1" VerticalAlignment="Center">
+                                    <TextBlock Text="Ctrl K" Foreground="#99FFFFFF"
+                                               FontSize="9"/>
+                                </Border>
+                            </Grid>
+                        </Grid>
                     </Grid>
                 </Border>
                 <Border Grid.Row="1" Background="#163B7880" HorizontalAlignment="Center"

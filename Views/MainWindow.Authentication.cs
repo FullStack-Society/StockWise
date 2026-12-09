@@ -1,6 +1,8 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
 using StockWise.Desktop.Models;
 using StockWise.Desktop.Services;
 
@@ -8,6 +10,242 @@ namespace StockWise.Desktop;
 
 public partial class MainWindow
 {
+    private bool _syncingPasswordInputs;
+    private bool _registrationLayoutActive;
+    private bool _authLayoutTransitionInProgress;
+
+    private void TransitionAuthenticationLayout(bool showRegistration)
+    {
+        if (_authLayoutTransitionInProgress
+            || _registrationLayoutActive == showRegistration)
+        {
+            return;
+        }
+
+        var distance = LoginView.ColumnDefinitions[0].ActualWidth;
+        if (distance <= 0)
+        {
+            SetAuthenticationPanels(showRegistration);
+            Grid.SetColumn(AuthenticationBrandPanel, showRegistration ? 1 : 0);
+            Grid.SetColumn(AuthenticationFormPanel, showRegistration ? 0 : 1);
+            SignInBrandContent.Visibility =
+                showRegistration ? Visibility.Collapsed : Visibility.Visible;
+            RegistrationBrandContent.Visibility =
+                showRegistration ? Visibility.Visible : Visibility.Collapsed;
+            _registrationLayoutActive = showRegistration;
+            FocusAuthenticationPanel(showRegistration);
+            return;
+        }
+
+        _authLayoutTransitionInProgress = true;
+        AuthenticationBrandPanel.IsHitTestVisible = false;
+        AuthenticationFormPanel.IsHitTestVisible = false;
+
+        var brandTransform = (TranslateTransform)AuthenticationBrandPanel.RenderTransform;
+        var formTransform = (TranslateTransform)AuthenticationFormPanel.RenderTransform;
+        var cardTransform = (TranslateTransform)AuthenticationCardBorder.RenderTransform;
+        var duration = TimeSpan.FromMilliseconds(260);
+
+        void AnimateTransform(TranslateTransform transform, double offset, Action completed)
+        {
+            var animation = new DoubleAnimation(offset, duration)
+            {
+                EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseInOut },
+                FillBehavior = FillBehavior.HoldEnd
+            };
+            animation.Completed += (_, _) =>
+            {
+                transform.BeginAnimation(TranslateTransform.XProperty, null);
+                transform.X = offset;
+                completed();
+            };
+            transform.BeginAnimation(TranslateTransform.XProperty, animation);
+        }
+
+        void FinishTransition(bool registration)
+        {
+            Panel.SetZIndex(AuthenticationBrandPanel, 0);
+            Panel.SetZIndex(AuthenticationFormPanel, 0);
+            AuthenticationBrandPanel.IsHitTestVisible = true;
+            AuthenticationFormPanel.IsHitTestVisible = true;
+            _registrationLayoutActive = registration;
+            _authLayoutTransitionInProgress = false;
+            FocusAuthenticationPanel(registration);
+        }
+
+        if (showRegistration)
+        {
+            AnimateTransform(cardTransform, distance, () =>
+            {
+                AuthenticationCardBorder.Visibility = Visibility.Collapsed;
+                cardTransform.X = 0;
+                SetAuthenticationPanels(showRegistration: true);
+
+                Panel.SetZIndex(AuthenticationBrandPanel, 2);
+                Panel.SetZIndex(AuthenticationFormPanel, 0);
+                AnimateTransform(brandTransform, distance, () =>
+                {
+                    Grid.SetColumn(AuthenticationBrandPanel, 1);
+                    brandTransform.X = 0;
+                    SignInBrandContent.Visibility = Visibility.Collapsed;
+                    RegistrationBrandContent.Visibility = Visibility.Visible;
+
+                    Grid.SetColumn(AuthenticationFormPanel, 0);
+                    formTransform.X = -distance;
+                    Panel.SetZIndex(AuthenticationBrandPanel, 0);
+                    Panel.SetZIndex(AuthenticationFormPanel, 2);
+                    AuthenticationCardBorder.Visibility = Visibility.Visible;
+                    AnimateTransform(formTransform, 0, () => FinishTransition(registration: true));
+                });
+            });
+            return;
+        }
+
+        AnimateTransform(formTransform, -distance, () =>
+        {
+            AuthenticationCardBorder.Visibility = Visibility.Collapsed;
+            SetAuthenticationPanels(showRegistration: false);
+
+            Panel.SetZIndex(AuthenticationBrandPanel, 2);
+            Panel.SetZIndex(AuthenticationFormPanel, 0);
+            AnimateTransform(brandTransform, -distance, () =>
+            {
+                Grid.SetColumn(AuthenticationBrandPanel, 0);
+                brandTransform.X = 0;
+                RegistrationBrandContent.Visibility = Visibility.Collapsed;
+                SignInBrandContent.Visibility = Visibility.Visible;
+
+                Grid.SetColumn(AuthenticationFormPanel, 1);
+                formTransform.X = distance;
+                Panel.SetZIndex(AuthenticationBrandPanel, 0);
+                Panel.SetZIndex(AuthenticationFormPanel, 2);
+                AuthenticationCardBorder.Visibility = Visibility.Visible;
+                AnimateTransform(formTransform, 0, () => FinishTransition(registration: false));
+            });
+        });
+    }
+
+    private void SetAuthenticationPanels(bool showRegistration)
+    {
+        TwoFactorPanel.Visibility = Visibility.Collapsed;
+        RegistrationPanel.Visibility = showRegistration ? Visibility.Visible : Visibility.Collapsed;
+        RegistrationVerifyPanel.Visibility = Visibility.Collapsed;
+        ForgotPasswordPanel.Visibility = Visibility.Collapsed;
+        ResetPasswordPanel.Visibility = Visibility.Collapsed;
+        SignInPanel.Visibility = showRegistration ? Visibility.Collapsed : Visibility.Visible;
+
+        if (!showRegistration)
+        {
+            PasswordBox.Clear();
+        }
+    }
+
+    private void FocusAuthenticationPanel(bool showRegistration)
+    {
+        if (showRegistration)
+        {
+            RegistrationFirstNameBox.Focus();
+        }
+        else
+        {
+            PasswordBox.Focus();
+        }
+    }
+
+    private void PasswordBox_OnPasswordChanged(object sender, RoutedEventArgs e)
+    {
+        if (_syncingPasswordInputs
+            || sender is not PasswordBox passwordBox
+            || passwordBox.Tag is not TextBox visiblePasswordBox)
+        {
+            return;
+        }
+
+        _syncingPasswordInputs = true;
+        visiblePasswordBox.Text = passwordBox.Password;
+        _syncingPasswordInputs = false;
+    }
+
+    private void VisiblePasswordBox_OnTextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_syncingPasswordInputs
+            || sender is not TextBox visiblePasswordBox
+            || visiblePasswordBox.Tag is not PasswordBox passwordBox)
+        {
+            return;
+        }
+
+        _syncingPasswordInputs = true;
+        passwordBox.Password = visiblePasswordBox.Text;
+        _syncingPasswordInputs = false;
+    }
+
+    private void PasswordVisibilityButton_OnClick(object sender, RoutedEventArgs e) =>
+        TogglePasswordVisibility(
+            PasswordBox,
+            VisiblePasswordBox,
+            PasswordVisibilityButton,
+            showButtonText: false);
+
+    private void RegistrationPasswordVisibilityButton_OnClick(object sender, RoutedEventArgs e)
+    {
+        var showPassword = RegistrationShowPasswordsCheckBox.IsChecked == true;
+        var visibility = showPassword ? Visibility.Visible : Visibility.Collapsed;
+        VisibleRegistrationPasswordBox.Visibility = visibility;
+        RegistrationPasswordBox.Visibility = showPassword ? Visibility.Collapsed : Visibility.Visible;
+        VisibleRegistrationConfirmPasswordBox.Visibility = visibility;
+        RegistrationConfirmPasswordBox.Visibility =
+            showPassword ? Visibility.Collapsed : Visibility.Visible;
+
+        if (showPassword)
+        {
+            VisibleRegistrationConfirmPasswordBox.Focus();
+            VisibleRegistrationConfirmPasswordBox.CaretIndex =
+                VisibleRegistrationConfirmPasswordBox.Text.Length;
+        }
+    }
+
+    private void ResetNewPasswordVisibilityButton_OnClick(object sender, RoutedEventArgs e) =>
+        TogglePasswordVisibility(
+            ResetNewPasswordBox,
+            VisibleResetNewPasswordBox,
+            (Button)sender);
+
+    private void ResetConfirmPasswordVisibilityButton_OnClick(object sender, RoutedEventArgs e) =>
+        TogglePasswordVisibility(
+            ResetConfirmPasswordBox,
+            VisibleResetConfirmPasswordBox,
+            (Button)sender);
+
+    private static void TogglePasswordVisibility(
+        PasswordBox passwordBox,
+        TextBox visiblePasswordBox,
+        Button toggleButton,
+        bool showButtonText = true)
+    {
+        var showPassword = visiblePasswordBox.Visibility != Visibility.Visible;
+        passwordBox.Visibility = showPassword ? Visibility.Collapsed : Visibility.Visible;
+        visiblePasswordBox.Visibility = showPassword ? Visibility.Visible : Visibility.Collapsed;
+        if (showButtonText)
+        {
+            toggleButton.Content = showPassword ? "Hide" : "Show";
+        }
+        toggleButton.ToolTip = showPassword ? "Hide password" : "Show password";
+        System.Windows.Automation.AutomationProperties.SetName(
+            toggleButton,
+            showPassword ? "Hide password" : "Show password");
+
+        if (showPassword)
+        {
+            visiblePasswordBox.Focus();
+            visiblePasswordBox.CaretIndex = visiblePasswordBox.Text.Length;
+        }
+        else
+        {
+            passwordBox.Focus();
+        }
+    }
+
     private async void PasswordBox_OnKeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Enter)
@@ -76,38 +314,50 @@ public partial class MainWindow
     }
 
     private async void GoogleSignInButton_OnClick(object sender, RoutedEventArgs e) =>
-        await SignInWithGoogleAsync();
+        await AuthenticateWithGoogleAsync(register: false);
+
+    private async void RegistrationGoogleButton_OnClick(object sender, RoutedEventArgs e) =>
+        await AuthenticateWithGoogleAsync(register: true);
 
     private void OpenRegistrationButton_OnClick(object sender, RoutedEventArgs e)
     {
         RegistrationMessage.Text = "";
-        RegistrationNameBox.Clear();
+        RegistrationFirstNameBox.Clear();
+        RegistrationLastNameBox.Clear();
         RegistrationEmailBox.Clear();
         RegistrationPasswordBox.Clear();
         RegistrationConfirmPasswordBox.Clear();
-        SignInPanel.Visibility = Visibility.Collapsed;
-        RegistrationPanel.Visibility = Visibility.Visible;
-        RegistrationNameBox.Focus();
+        RegistrationShowPasswordsCheckBox.IsChecked = false;
+        RegistrationPasswordBox.Visibility = Visibility.Visible;
+        VisibleRegistrationPasswordBox.Visibility = Visibility.Collapsed;
+        RegistrationConfirmPasswordBox.Visibility = Visibility.Visible;
+        VisibleRegistrationConfirmPasswordBox.Visibility = Visibility.Collapsed;
+        TransitionAuthenticationLayout(showRegistration: true);
     }
 
     private async void CreateAccountButton_OnClick(object sender, RoutedEventArgs e)
     {
         RegistrationMessage.Text = "";
-        var name = RegistrationNameBox.Text.Trim();
+        var firstName = RegistrationFirstNameBox.Text.Trim();
+        var lastName = RegistrationLastNameBox.Text.Trim();
+        var name = $"{firstName} {lastName}".Trim();
         var email = RegistrationEmailBox.Text.Trim().ToLowerInvariant();
         var password = RegistrationPasswordBox.Password;
-        if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(email))
+        if (string.IsNullOrWhiteSpace(firstName)
+            || string.IsNullOrWhiteSpace(lastName)
+            || string.IsNullOrWhiteSpace(email))
         {
-            RegistrationMessage.Text = "Enter your name and Gmail address.";
+            RegistrationMessage.Text = "Enter your first name, last name, and Gmail address.";
             return;
         }
 
-        if (password.Length < 8 || password.Length > 128
-            || !password.Any(character => character is >= 'A' and <= 'Z')
-            || !password.Any(character =>
-                !(character is >= 'A' and <= 'Z')
-                && !(character is >= 'a' and <= 'z')
-                && !(character is >= '0' and <= '9')))
+        if (name.Length > 160)
+        {
+            RegistrationMessage.Text = "Your first and last name must be 160 characters or fewer.";
+            return;
+        }
+
+        if (!IsValidRegistrationPassword(password))
         {
             RegistrationMessage.Text =
                 "Use 8 to 128 characters, including a capital letter and a special character.";
@@ -146,6 +396,14 @@ public partial class MainWindow
             CreateAccountButton.Content = "Create account";
         }
     }
+
+    private static bool IsValidRegistrationPassword(string password) =>
+        password.Length is >= 8 and <= 128
+        && password.Any(character => character is >= 'A' and <= 'Z')
+        && password.Any(character =>
+            !(character is >= 'A' and <= 'Z')
+            && !(character is >= 'a' and <= 'z')
+            && !(character is >= '0' and <= '9'));
 
     private async void VerifyRegistrationButton_OnClick(object sender, RoutedEventArgs e)
     {
@@ -213,17 +471,132 @@ public partial class MainWindow
         RegistrationVerifyMessage.Text = "";
     }
 
-    private async Task SignInWithGoogleAsync()
+    private void ForgotPasswordButton_OnClick(object sender, RoutedEventArgs e)
+    {
+        ForgotPasswordEmailBox.Text = EmailBox.Text.Trim();
+        ForgotPasswordMessage.Text = "";
+        SignInPanel.Visibility = Visibility.Collapsed;
+        ForgotPasswordPanel.Visibility = Visibility.Visible;
+        ForgotPasswordEmailBox.Focus();
+    }
+
+    private async void RequestPasswordResetButton_OnClick(object sender, RoutedEventArgs e)
+    {
+        ForgotPasswordMessage.Text = "";
+        var email = ForgotPasswordEmailBox.Text.Trim();
+        if (string.IsNullOrWhiteSpace(email))
+        {
+            ForgotPasswordMessage.Text = "Enter the email address for your account.";
+            return;
+        }
+        var button = (Button)sender;
+        button.IsEnabled = false;
+        try
+        {
+            _apiClient?.Dispose();
+            _apiClient = new StockWiseApiClient(ApiServerUrl);
+            var response = await _apiClient.RequestPasswordResetAsync(email);
+            ForgotPasswordMessage.Text = response.Message;
+        }
+        catch (Exception error) when (error is StockWiseApiException or ArgumentException)
+        {
+            ForgotPasswordMessage.Text = error.Message;
+        }
+        finally
+        {
+            button.IsEnabled = true;
+        }
+    }
+
+    private void OpenResetPasswordPanel_OnClick(object sender, RoutedEventArgs e)
+    {
+        ForgotPasswordPanel.Visibility = Visibility.Collapsed;
+        ResetPasswordPanel.Visibility = Visibility.Visible;
+        ResetPasswordMessage.Text = "";
+        ResetPasswordTokenBox.Focus();
+    }
+
+    private async void ResetPasswordButton_OnClick(object sender, RoutedEventArgs e)
+    {
+        ResetPasswordMessage.Text = "";
+        var password = ResetNewPasswordBox.Password;
+        if (ResetPasswordTokenBox.Text.Trim().Length < 32)
+        {
+            ResetPasswordMessage.Text = "Paste the complete reset token from your email link.";
+            return;
+        }
+        if (password.Length < 12 || password.Length > 128
+            || !password.Any(character => character is >= 'A' and <= 'Z')
+            || !password.Any(character =>
+                !(character is >= 'A' and <= 'Z')
+                && !(character is >= 'a' and <= 'z')
+                && !(character is >= '0' and <= '9')))
+        {
+            ResetPasswordMessage.Text =
+                "Use 12 to 128 characters, including a capital letter and a special character.";
+            return;
+        }
+        if (!string.Equals(password, ResetConfirmPasswordBox.Password, StringComparison.Ordinal))
+        {
+            ResetPasswordMessage.Text = "The passwords do not match.";
+            return;
+        }
+
+        var button = (Button)sender;
+        button.IsEnabled = false;
+        try
+        {
+            _apiClient?.Dispose();
+            _apiClient = new StockWiseApiClient(ApiServerUrl);
+            var response = await _apiClient.ResetPasswordAsync(
+                ResetPasswordTokenBox.Text.Trim(),
+                password);
+            ResetPasswordMessage.Text = response.Message;
+            ResetNewPasswordBox.Clear();
+            ResetConfirmPasswordBox.Clear();
+        }
+        catch (Exception error) when (error is StockWiseApiException or ArgumentException)
+        {
+            ResetPasswordMessage.Text = error.Message;
+        }
+        finally
+        {
+            button.IsEnabled = true;
+        }
+    }
+
+    private async Task AuthenticateWithGoogleAsync(bool register)
     {
         if (_authenticationInProgress)
         {
             return;
         }
 
-        LoginMessage.Text = "";
+        var message = register ? RegistrationMessage : LoginMessage;
+        message.Text = "";
+        var password = RegistrationPasswordBox.Password;
+        if (register && !IsValidRegistrationPassword(password))
+        {
+            message.Text =
+                "Use 8 to 128 characters, including a capital letter and a special character.";
+            return;
+        }
+
+        if (register
+            && !string.Equals(
+                password,
+                RegistrationConfirmPasswordBox.Password,
+                StringComparison.Ordinal))
+        {
+            message.Text = "The passwords do not match.";
+            return;
+        }
+
         _authenticationInProgress = true;
         SignInButton.IsEnabled = false;
         GoogleSignInButton.IsEnabled = false;
+        RegistrationGoogleButton.IsEnabled = false;
+        CreateAccountButton.IsEnabled = false;
         EmailBox.IsEnabled = false;
         PasswordBox.IsEnabled = false;
         GoogleSignInButton.Content = "Connecting to Google...";
@@ -236,27 +609,32 @@ public partial class MainWindow
 
             if (string.IsNullOrWhiteSpace(googleConfig.ClientId))
             {
-                LoginMessage.Text =
+                message.Text =
                     "Google sign-in isn't configured on the API. Set GOOGLE_DESKTOP_CLIENT_ID in the API server's .env file and restart the API.";
                 return;
             }
 
             if (!googleConfig.TokenExchangeConfigured)
             {
-                LoginMessage.Text =
+                message.Text =
                     "Google sign-in needs GOOGLE_DESKTOP_CLIENT_SECRET in the API server's .env file. Add the Desktop OAuth client secret and restart the API.";
                 return;
             }
 
             var clientId = googleConfig.ClientId;
             var credential = await new GoogleOAuthClient(clientId, apiClient).AuthenticateAsync();
-            var result = await apiClient.LoginWithGoogleAsync(
-                credential.IdToken,
-                credential.Nonce);
+            var result = register
+                ? await apiClient.RegisterWithGoogleAsync(
+                    credential.IdToken,
+                    credential.Nonce,
+                    password)
+                : await apiClient.LoginWithGoogleAsync(
+                    credential.IdToken,
+                    credential.Nonce);
 
             if (result.RegistrationRequired)
             {
-                LoginMessage.Text =
+                message.Text =
                     "No StockWise account is linked to this Google account. Create an account here first, then try Google sign-in again.";
                 return;
             }
@@ -265,7 +643,7 @@ public partial class MainWindow
             {
                 if (string.IsNullOrWhiteSpace(result.ChallengeToken))
                 {
-                    LoginMessage.Text = "The server requested verification but did not return a challenge.";
+                    message.Text = "The server requested verification but did not return a challenge.";
                     return;
                 }
 
@@ -282,13 +660,15 @@ public partial class MainWindow
         catch (Exception error) when (error is GoogleOAuthException
             or StockWiseApiException or ArgumentException)
         {
-            LoginMessage.Text = error.Message;
+            message.Text = error.Message;
         }
         finally
         {
             _authenticationInProgress = false;
             SignInButton.IsEnabled = true;
             GoogleSignInButton.IsEnabled = true;
+            RegistrationGoogleButton.IsEnabled = true;
+            CreateAccountButton.IsEnabled = true;
             EmailBox.IsEnabled = true;
             PasswordBox.IsEnabled = true;
             GoogleSignInButton.Content = "Continue with Google";
@@ -335,11 +715,13 @@ public partial class MainWindow
         _registrationEmail = null;
         TwoFactorCodeBox.Clear();
         TwoFactorMessage.Text = "";
-        TwoFactorPanel.Visibility = Visibility.Collapsed;
-        RegistrationPanel.Visibility = Visibility.Collapsed;
-        RegistrationVerifyPanel.Visibility = Visibility.Collapsed;
-        SignInPanel.Visibility = Visibility.Visible;
-        PasswordBox.Clear();
+        if (_registrationLayoutActive)
+        {
+            TransitionAuthenticationLayout(showRegistration: false);
+            return;
+        }
+
+        SetAuthenticationPanels(showRegistration: false);
         PasswordBox.Focus();
     }
 }

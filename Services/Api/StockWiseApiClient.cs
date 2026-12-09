@@ -2,6 +2,7 @@ using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using StockWise.Desktop.Models;
 
 namespace StockWise.Desktop.Services;
@@ -10,7 +11,8 @@ public sealed partial class StockWiseApiClient : IDisposable
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
-        PropertyNameCaseInsensitive = true
+        PropertyNameCaseInsensitive = true,
+        NumberHandling = JsonNumberHandling.AllowReadingFromString
     };
 
     private readonly HttpClient _httpClient;
@@ -51,6 +53,7 @@ public sealed partial class StockWiseApiClient : IDisposable
         if (!response.TwoFactorRequired && !string.IsNullOrWhiteSpace(response.AccessToken))
         {
             _accessToken = response.AccessToken;
+            _signedInEmail = response.User?.Email;
         }
     }
 

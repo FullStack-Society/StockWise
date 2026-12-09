@@ -50,6 +50,20 @@ public sealed partial class StockWiseApiClient
         return await SendAsync<ApiMessageResponse>(request);
     }
 
+    public async Task<ApiMessageResponse> RequestPasswordResetAsync(string email)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "api/auth/forgot-password");
+        request.Content = JsonContent(new { email });
+        return await SendAsync<ApiMessageResponse>(request);
+    }
+
+    public async Task<ApiMessageResponse> ResetPasswordAsync(string token, string newPassword)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "api/auth/reset-password");
+        request.Content = JsonContent(new { token, new_password = newPassword });
+        return await SendAsync<ApiMessageResponse>(request);
+    }
+
     public async Task<LoginResponse> VerifyRegistrationAsync(string email, string code)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, "api/auth/register/verify");
@@ -80,6 +94,19 @@ public sealed partial class StockWiseApiClient
             nonce,
             mode = "login"
         });
+        var result = await SendAsync<LoginResponse>(request);
+        AcceptAccessToken(result);
+        return result;
+    }
+
+    public async Task<LoginResponse> RegisterWithGoogleAsync(
+        string credential,
+        string nonce,
+        string password)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "api/auth/google/register");
+        request.Headers.Add("X-StockWise-Client", "mobile");
+        request.Content = JsonContent(new { credential, nonce, password });
         var result = await SendAsync<LoginResponse>(request);
         AcceptAccessToken(result);
         return result;
