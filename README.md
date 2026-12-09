@@ -1,100 +1,13 @@
-<<<<<<< HEAD
-# StockWise: Retail Inventory Management System
-
-## Project Description
-
-StockWise is a web-based retail inventory management system designed to help retail business owners and managers manage products and monitor stock levels efficiently. It aims to simplify inventory management by providing a centralized system for maintaining product records, tracking stock quantities, and identifying products that need restocking.
-
-The system is intended for retail businesses that need a more organized way to manage their inventory and monitor product availability.
-
-## Objectives
-
-- Develop a web-based inventory management system for retail businesses.
-- Manage product information and inventory records.
-- Monitor current product stock quantities.
-- Track stock additions and deductions through inventory management functions.
-- Identify products that reach or fall below their minimum stock levels.
-- Provide secure user authentication and role-based access.
-- Store and manage inventory data using a centralized PostgreSQL database.
-
-## Scope and Limitations
-
-### Scope
-
-StockWise will focus on the following functions:
-
-- Product information management
-- Inventory stock monitoring
-- Recording stock additions and deductions
-- Minimum stock level monitoring
-- Low-stock alerts
-- Email and password authentication
-- Role-based access control
-- Centralized inventory data management
-
-### Limitations
-
-The system will not include the following features:
-
-- Full Point-of-Sale (POS) checkout and receipt generation
-- Online payment processing
-- Accounting and payroll management
-- Supplier marketplace
-- Advanced AI-based demand forecasting
-- Multi-branch inventory management
-- Automatic supplier ordering
-- Offline inventory updates and synchronization
-
-StockWise is designed for a single retail store and requires an internet connection to access the centralized inventory system.
-
-## Technologies and Tools
-
-### Frontend
-- HTML
-- CSS
-- JavaScript
-
-### Database
-- PostgreSQL
-- pgAdmin
-
-### Development Tools
-- Visual Studio Code
-- Postman
-- Git
-- GitHub
-
-### Backend
-- Framework and programming language: To be determined
-- API architecture: RESTful API
-
-## Hardware Requirements
-
-- Existing laptop or desktop computer
-- At least 8 GB RAM
-- Internet connection
-- Smartphone for testing, when needed
-
-## Project Status
-
-**Status:** Planning and Development
-
-The project is currently being prepared for implementation. The backend framework and programming language will be finalized during the development process.
-
-## Project Purpose
-
-StockWise aims to help retail business owners and managers organize inventory records, monitor product availability, and identify products that require restocking through a centralized web-based system.
-=======
 # StockWise Mobile
 
-Flutter client for the existing StockWise API. Authentication, organization
-selection, and dashboard data use the same Express routes as the web client.
-Mobile access tokens are kept in Android/iOS secure storage; the private
-`INTERNAL_API_KEY` is never included in the app.
+Flutter client for the StockWise API. Authentication, organization selection,
+and workspace data use the same Express API as StockWise Web. Mobile access
+tokens are kept in Android/iOS secure storage; the private `INTERNAL_API_KEY`
+is never included in the app.
 
 ## Point the app at the API
 
-Deploy `StockWise/server` as a Render web service and configure its
+Deploy `StockWise_web/server` as a Render web service and configure its
 `DATABASE_URL` to the Supabase Postgres connection string. Keep
 `INTERNAL_API_KEY` configured on the server and the web server only. Apply the
 repository migrations to the Supabase database before using the app.
@@ -112,7 +25,8 @@ HTTP for local development only. Use HTTPS for the Render deployment.
 ## Project structure
 
 - `lib/app`: app entry and authentication gate
-- `lib/core/network`: API client and secure session storage
+- `lib/core/network`: shared API client, response parsing, and secure session storage
+- `lib/core/network/apis`: API services grouped by inventory, orders, sales, reports, organizations, and settings
 - `lib/core/theme`: shared colors and component styling
 - `lib/core/widgets`: reusable brand and panel components
 - `lib/features/auth`: sign-in, two-factor verification, and organization setup
@@ -124,9 +38,8 @@ HTTP for local development only. Use HTTPS for the Render deployment.
 - `lib/features/reports`: inventory reports
 - `lib/features/users`: member listing and invitations
 - `lib/features/settings`: profile and inventory defaults
-- `lib/core/network/workspace_api.dart`: authenticated feature API calls
->>>>>>> 0e01afd (Mobile StockWise Application)
-# Google sign-in configuration
+
+## Google sign-in configuration
 
 Google sign-in requires OAuth clients for the mobile application. Set the web
 OAuth client ID used by the API as `GOOGLE_SERVER_CLIENT_ID`. On iOS, also set
@@ -143,6 +56,7 @@ For example, run Android with:
 flutter run --dart-define=GOOGLE_SERVER_CLIENT_ID=your-web-client-id.apps.googleusercontent.com
 ```
 
-For iOS, also pass `--dart-define=GOOGLE_IOS_CLIENT_ID=your-ios-client-id.apps.googleusercontent.com`.
+For iOS, also pass
+`--dart-define=GOOGLE_IOS_CLIENT_ID=your-ios-client-id.apps.googleusercontent.com`.
 The Google client IDs are identifiers, not client secrets. Never include a
 Google client secret in the mobile app.

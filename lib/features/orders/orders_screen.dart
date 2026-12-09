@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/network/api_client.dart';
-import '../../core/network/workspace_api.dart';
+import '../../core/network/apis/inventory_api.dart';
+import '../../core/network/apis/orders_api.dart';
+import '../../core/preferences/app_preferences.dart';
 import '../../core/theme/app_theme.dart';
 import 'orders_page.dart';
 
@@ -18,7 +20,8 @@ class OrdersScreen extends StatefulWidget {
 }
 
 class _OrdersScreenState extends State<OrdersScreen> {
-  final _api = WorkspaceApi(ApiClient());
+  final _ordersApi = OrdersApi(ApiClient());
+  final _inventoryApi = InventoryApi(ApiClient());
   late Future<List<Map<String, dynamic>>> _orders;
   @override
   void initState() {
@@ -26,7 +29,8 @@ class _OrdersScreenState extends State<OrdersScreen> {
     _load();
   }
 
-  void _load() => _orders = _api.orders(widget.token, widget.organizationId);
+  void _load() =>
+      _orders = _ordersApi.orders(widget.token, widget.organizationId);
   void _message(String text, {bool error = false}) =>
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -37,7 +41,10 @@ class _OrdersScreenState extends State<OrdersScreen> {
 
   Future<void> _history() async {
     try {
-      final rows = await _api.orderHistory(widget.token, widget.organizationId);
+      final rows = await _ordersApi.orderHistory(
+        widget.token,
+        widget.organizationId,
+      );
       if (!mounted) return;
       await showModalBottomSheet<void>(
         context: context,
@@ -58,7 +65,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                   ListTile(
                     title: Text('${row['product_name'] ?? 'Product'}'),
                     subtitle: Text(
-                      '${row['occurred_at'] ?? row['created_at'] ?? ''} · ${row['notes'] ?? ''}',
+                      '${AppPreferencesScope.of(context).formatDate(row['occurred_at'] ?? row['created_at'])} · ${row['notes'] ?? ''}',
                     ),
                     trailing: Text(
                       '${row['quantity_received'] ?? row['quantity'] ?? ''}',
@@ -94,7 +101,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
     );
     if (ok != true || !mounted) return;
     try {
-      await _api.deleteOrder(
+      await _ordersApi.deleteOrder(
         widget.token,
         widget.organizationId,
         int.parse(order['order_id'].toString()),
@@ -108,26 +115,60 @@ class _OrdersScreenState extends State<OrdersScreen> {
     }
   }
 
-  Future<void> _create() async {
-    final products = await _api.inventory(widget.token, widget.organizationId);
+  Future<void> _create({Map<String, dynamic>? order}) async {
+    final products = await _inventoryApi.inventory(
+      widget.token,
+      widget.organizationId,
+    );
     if (!mounted) return;
     if (products.isEmpty) {
       _message('Add an inventory item before creating an order.', error: true);
       return;
     }
-    final notes = TextEditingController();
-    final productIds = <int>[
-      int.parse(products.first['product_id'].toString()),
-    ];
-    final quantities = <TextEditingController>[
-      TextEditingController(text: '1'),
-    ];
+    final orderItems = (order?['items'] as List? ?? const [])
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+    final notes = TextEditingController(
+      text: order?['notes']?.toString() ?? '',
+    );
+    final productIds = orderItems.isEmpty
+        ? <int>[int.parse(products.first['product_id'].toString())]
+        : orderItems
+              .map((item) => int.parse(item['product_id'].toString()))
+              .toList();
+    final quantities = orderItems.isEmpty
+        ? <TextEditingController>[TextEditingController(text: '1')]
+        : orderItems
+              .map(
+                (item) => TextEditingController(
+                  text: item['quantity_ordered'].toString(),
+                ),
+              )
+              .toList();
+    final prices = orderItems.isEmpty
+        ? <TextEditingController>[
+            TextEditingController(
+              text: products.first['price']?.toString() ?? '0',
+            ),
+          ]
+        : orderItems
+              .map(
+                (item) => TextEditingController(
+                  text: item['unit_price']?.toString() ?? '0',
+                ),
+              )
+              .toList();
     final form = GlobalKey<FormState>();
     final result = await showDialog<(List<Map<String, dynamic>>, String)?>(
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, update) => AlertDialog(
-          title: const Text('Create purchase order'),
+          title: Text(
+            order == null
+                ? 'Create purchase order'
+                : 'Edit order #${order['order_number']}',
+          ),
           content: SizedBox(
             width: 520,
             child: Form(
@@ -139,73 +180,158 @@ class _OrdersScreenState extends State<OrdersScreen> {
                     child: ListView(
                       shrinkWrap: true,
                       children: [
-                        for (var i = 0; i < productIds.length; i++)
-                          Row(
+                        for (var i = 0; i < productIds.length; i++) ...[
+                          if (i > 0) const Divider(height: 18),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              Expanded(
-                                child: DropdownButtonFormField<int>(
-                                  initialValue: productIds[i],
-                                  isExpanded: true,
-                                  decoration: InputDecoration(
-                                    labelText: 'Product ${i + 1}',
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: DropdownButtonFormField<int>(
+                                      initialValue: productIds[i],
+                                      isExpanded: true,
+                                      decoration: InputDecoration(
+                                        labelText: 'Product ${i + 1}',
+                                      ),
+                                      items: products
+                                          .where((p) {
+                                            final id = int.parse(
+                                              p['product_id'].toString(),
+                                            );
+                                            return id == productIds[i] ||
+                                                !productIds
+                                                    .where(
+                                                      (value) =>
+                                                          value !=
+                                                          productIds[i],
+                                                    )
+                                                    .contains(id);
+                                          })
+                                          .map(
+                                            (p) => DropdownMenuItem(
+                                              value: int.parse(
+                                                p['product_id'].toString(),
+                                              ),
+                                              child: Text(
+                                                '${p['product_name']} · ${p['sku']}',
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                            ),
+                                          )
+                                          .toList(),
+                                      onChanged: (v) {
+                                        if (v != null) {
+                                          final product = products.firstWhere(
+                                            (p) =>
+                                                int.parse(
+                                                  p['product_id'].toString(),
+                                                ) ==
+                                                v,
+                                          );
+                                          update(() {
+                                            productIds[i] = v;
+                                            prices[i].text =
+                                                product['price']?.toString() ??
+                                                '0';
+                                          });
+                                        }
+                                      },
+                                    ),
                                   ),
-                                  items: products
-                                      .map(
-                                        (p) => DropdownMenuItem(
-                                          value: int.parse(
-                                            p['product_id'].toString(),
-                                          ),
-                                          child: Text(
-                                            '${p['product_name']} · ${p['sku']}',
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ),
-                                      )
-                                      .toList(),
-                                  onChanged: (v) {
-                                    if (v != null)
-                                      update(() => productIds[i] = v);
-                                  },
-                                ),
+                                  if (productIds.length > 1)
+                                    IconButton(
+                                      visualDensity: VisualDensity.compact,
+                                      onPressed: () => update(() {
+                                        productIds.removeAt(i);
+                                        quantities.removeAt(i).dispose();
+                                        prices.removeAt(i).dispose();
+                                      }),
+                                      icon: const Icon(
+                                        Icons.remove_circle_outline,
+                                      ),
+                                    ),
+                                ],
                               ),
-                              SizedBox(
-                                width: 90,
-                                child: TextFormField(
-                                  controller: quantities[i],
-                                  keyboardType: TextInputType.number,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Qty',
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: TextFormField(
+                                      controller: quantities[i],
+                                      keyboardType: TextInputType.number,
+                                      decoration: const InputDecoration(
+                                        labelText: 'Quantity',
+                                      ),
+                                      validator: (v) {
+                                        final quantity = int.tryParse(v ?? '');
+                                        return quantity == null ||
+                                                quantity < 1 ||
+                                                quantity > 2147483647
+                                            ? 'Enter 1+'
+                                            : null;
+                                      },
+                                    ),
                                   ),
-                                  validator: (v) =>
-                                      int.tryParse(v ?? '') == null ||
-                                          int.parse(v!) < 1
-                                      ? 'Enter 1+'
-                                      : null,
-                                ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: TextFormField(
+                                      controller: prices[i],
+                                      keyboardType:
+                                          const TextInputType.numberWithOptions(
+                                            decimal: true,
+                                          ),
+                                      decoration: const InputDecoration(
+                                        labelText: 'Unit value',
+                                      ),
+                                      validator: (v) {
+                                        final value = double.tryParse(v ?? '');
+                                        return value == null ||
+                                                !value.isFinite ||
+                                                value < 0 ||
+                                                value > 999999999999.99
+                                            ? 'Enter a valid unit value'
+                                            : null;
+                                      },
+                                    ),
+                                  ),
+                                ],
                               ),
-                              if (productIds.length > 1)
-                                IconButton(
-                                  onPressed: () => update(() {
-                                    productIds.removeAt(i);
-                                    quantities.removeAt(i).dispose();
-                                  }),
-                                  icon: const Icon(Icons.remove_circle_outline),
-                                ),
                             ],
                           ),
+                        ],
                         Align(
                           alignment: Alignment.centerLeft,
                           child: TextButton.icon(
-                            onPressed: () => update(() {
-                              productIds.add(
-                                int.parse(
-                                  products.first['product_id'].toString(),
-                                ),
-                              );
-                              quantities.add(TextEditingController(text: '1'));
-                            }),
+                            onPressed:
+                                productIds.length >= products.length ||
+                                    productIds.length >= 100
+                                ? null
+                                : () => update(() {
+                                    final available = products.firstWhere(
+                                      (product) => !productIds.contains(
+                                        int.parse(
+                                          product['product_id'].toString(),
+                                        ),
+                                      ),
+                                    );
+                                    productIds.add(
+                                      int.parse(
+                                        available['product_id'].toString(),
+                                      ),
+                                    );
+                                    quantities.add(
+                                      TextEditingController(text: '1'),
+                                    );
+                                    prices.add(
+                                      TextEditingController(
+                                        text:
+                                            available['price']?.toString() ??
+                                            '0',
+                                      ),
+                                    );
+                                  }),
                             icon: const Icon(Icons.add),
-                            label: const Text('Add another product'),
+                            label: const Text('Add product'),
                           ),
                         ),
                       ],
@@ -213,6 +339,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                   ),
                   TextField(
                     controller: notes,
+                    maxLength: 1000,
                     decoration: const InputDecoration(
                       labelText: 'Notes (optional)',
                     ),
@@ -231,22 +358,16 @@ class _OrdersScreenState extends State<OrdersScreen> {
                 if (form.currentState!.validate()) {
                   final items = <Map<String, dynamic>>[];
                   for (var i = 0; i < productIds.length; i++) {
-                    final product = products.firstWhere(
-                      (p) =>
-                          int.parse(p['product_id'].toString()) ==
-                          productIds[i],
-                    );
                     items.add({
                       'product_id': productIds[i],
                       'quantity_ordered': int.parse(quantities[i].text),
-                      'unit_price':
-                          double.tryParse(product['price'].toString()) ?? 0,
+                      'unit_price': double.parse(prices[i].text),
                     });
                   }
                   Navigator.pop(context, (items, notes.text));
                 }
               },
-              child: const Text('Create order'),
+              child: Text(order == null ? 'Create order' : 'Save changes'),
             ),
           ],
         ),
@@ -255,23 +376,38 @@ class _OrdersScreenState extends State<OrdersScreen> {
     for (final controller in quantities) {
       controller.dispose();
     }
+    for (final controller in prices) {
+      controller.dispose();
+    }
     notes.dispose();
     if (result == null || !mounted) return;
     try {
-      await _api.createOrder(
-        widget.token,
-        widget.organizationId,
-        result.$1,
-        result.$2,
-      );
+      if (order == null) {
+        await _ordersApi.createOrder(
+          widget.token,
+          widget.organizationId,
+          result.$1,
+          result.$2,
+        );
+      } else {
+        await _ordersApi.updateOrder(
+          widget.token,
+          widget.organizationId,
+          int.parse(order['order_id'].toString()),
+          result.$1,
+          result.$2,
+        );
+      }
       if (mounted) {
         setState(_load);
-        _message('Purchase order created.');
+        _message(order == null ? 'Purchase order created.' : 'Order updated.');
       }
     } on ApiException catch (error) {
       if (mounted) _message(error.message, error: true);
     }
   }
+
+  Future<void> _editOrder(Map<String, dynamic> order) => _create(order: order);
 
   Future<void> _receive(
     Map<String, dynamic> order,
@@ -320,7 +456,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
     quantity.dispose();
     if (receive == null || !mounted) return;
     try {
-      await _api.receiveOrderItem(
+      await _ordersApi.receiveOrderItem(
         widget.token,
         widget.organizationId,
         int.parse(order['order_id'].toString()),
@@ -342,6 +478,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
     onRefresh: () async => setState(_load),
     onCreate: _create,
     onHistory: _history,
+    onEdit: _editOrder,
     onReceive: _receive,
     onDelete: _deleteOrder,
   );

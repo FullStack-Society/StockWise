@@ -30,6 +30,7 @@ class DashboardScreen extends StatefulWidget {
 class _DashboardScreenState extends State<DashboardScreen> {
   late Future<DashboardData> _data;
   final _repository = DashboardRepository(ApiClient());
+  int _days = 7;
 
   @override
   void initState() {
@@ -49,6 +50,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void _refresh() => _data = _repository.load(
     token: widget.token,
     organizationId: widget.organizationId,
+    days: _days,
   );
 
   @override
@@ -161,7 +163,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     },
                   ),
                   const SizedBox(height: 18),
-                  _StockFlowCard(days: data.flowDays),
+                  _StockFlowCard(
+                    days: data.flowDays,
+                    selectedDays: _days,
+                    onDaysChanged: (days) => setState(() {
+                      _days = days;
+                      _refresh();
+                    }),
+                  ),
                   const SizedBox(height: 14),
                   _RecentInventoryCard(
                     products: data.recentProducts,
@@ -248,12 +257,20 @@ class _StatCard extends StatelessWidget {
 }
 
 class _StockFlowCard extends StatelessWidget {
-  const _StockFlowCard({required this.days});
+  const _StockFlowCard({
+    required this.days,
+    required this.selectedDays,
+    required this.onDaysChanged,
+  });
   final List<Map<String, dynamic>> days;
+  final int selectedDays;
+  final ValueChanged<int> onDaysChanged;
 
   @override
   Widget build(BuildContext context) {
-    final visible = days.length > 7 ? days.sublist(days.length - 7) : days;
+    final visible = days.length > selectedDays
+        ? days.sublist(days.length - selectedDays)
+        : days;
     final maxValue = visible.fold<int>(
       1,
       (max, row) => max > _number(row['units_received'])
@@ -264,11 +281,19 @@ class _StockFlowCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SectionHeading(
+          SectionHeading(
             'Stock flow',
-            trailing: Text(
-              'Last 7 days',
-              style: TextStyle(color: AppColors.muted, fontSize: 11),
+            trailing: DropdownButton<int>(
+              value: selectedDays,
+              isDense: true,
+              onChanged: (value) {
+                if (value != null) onDaysChanged(value);
+              },
+              items: const [
+                DropdownMenuItem(value: 7, child: Text('7 days')),
+                DropdownMenuItem(value: 14, child: Text('14 days')),
+                DropdownMenuItem(value: 30, child: Text('30 days')),
+              ],
             ),
           ),
           const SizedBox(height: 4),

@@ -82,6 +82,14 @@ class AuthService {
     );
   }
 
+  Future<void> resetPassword(String token, String newPassword) async {
+    await _api.post(
+      '/api/auth/reset-password',
+      mobileAuth: true,
+      body: {'token': token, 'new_password': newPassword},
+    );
+  }
+
   Future<AuthResult> verifyTwoFactor(String challengeToken, String code) async {
     final deviceId = await _store.getOrCreateDeviceId();
     final response = await _api.post(

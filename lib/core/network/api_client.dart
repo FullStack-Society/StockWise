@@ -57,12 +57,14 @@ class ApiClient {
     Object? body,
     required String token,
     int? organizationId,
+    Map<String, String>? query,
   }) => _request(
     'PUT',
     path,
     body: body,
     token: token,
     organizationId: organizationId,
+    query: query,
   );
 
   Future<dynamic> delete(

@@ -1,8 +1,16 @@
+import 'dart:convert';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart'
+    show MissingPluginException, PlatformException;
 
 import '../../core/network/api_client.dart';
-import '../../core/network/workspace_api.dart';
+import '../../core/network/apis/settings_api.dart';
+import '../../core/network/session_store.dart';
+import '../../core/preferences/app_preferences.dart';
 import '../../core/theme/app_theme.dart';
+import '../notifications/stock_alert_service.dart';
 import 'settings_page.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -10,15 +18,17 @@ class SettingsScreen extends StatefulWidget {
     super.key,
     required this.token,
     required this.onAccountDeleted,
+    this.initialSection,
   });
   final String token;
   final VoidCallback onAccountDeleted;
+  final String? initialSection;
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  final _api = WorkspaceApi(ApiClient());
+  final _api = SettingsApi(ApiClient());
   final _name = TextEditingController();
   final _reorderPoint = TextEditingController();
   final _currentPassword = TextEditingController();
@@ -28,13 +38,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
   String _timezone = 'Asia/Manila';
   bool _initialized = false;
   bool _saving = false;
+  bool _uploadingAvatar = false;
+  String? _avatarData;
   bool _invitationNotifications = true,
       _autoSync = false,
       _prioritizeLowStock = true;
   bool _loginAlerts = true,
       _autoSignOut = false,
       _analyticsConsent = false,
-      _mfaEnabled = false;
+      _mfaEnabled = false,
+      _stockAlertsEnabled = false;
   String _theme = 'dark',
       _dateFormat = 'mdy',
       _currency = 'PHP',
@@ -50,6 +63,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (!mounted || _initialized) return;
       final profile = values[0];
       _name.text = profile['name']?.toString() ?? '';
+      _avatarData = profile['avatar_data']?.toString();
       _timezone = profile['timezone']?.toString() ?? 'Asia/Manila';
       _reorderPoint.text =
           values[1]['default_reorder_point']?.toString() ?? '50';
@@ -60,9 +74,58 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _dateFormat = profile['date_format']?.toString() ?? 'mdy';
       _currency = profile['currency']?.toString() ?? 'PHP';
       _density = profile['density']?.toString() ?? 'comfortable';
+      AppPreferencesScope.maybeOf(context, listen: false)?.update(
+        theme: _theme,
+        dateFormat: _dateFormat,
+        currency: _currency,
+        density: _density,
+        autoSyncReports: _autoSync,
+        invitationNotifications: _invitationNotifications,
+        prioritizeLowStock: _prioritizeLowStock,
+      );
       setState(() => _initialized = true);
     });
     _loadSecurity();
+    _loadStockAlertPreference();
+  }
+
+  Future<void> _loadStockAlertPreference() async {
+    try {
+      final enabled = await const SessionStore().readStockAlertsEnabled();
+      if (!mounted) return;
+      setState(() => _stockAlertsEnabled = enabled);
+      AppPreferencesScope.maybeOf(
+        context,
+        listen: false,
+      )?.update(stockAlertsEnabled: enabled);
+    } on PlatformException catch (error) {
+      if (mounted) _message('Could not read stock alert preference: ${error.message}', error: true);
+    } on MissingPluginException catch (error) {
+      if (mounted) _message('Stock alert preferences are not available: $error', error: true);
+    }
+  }
+
+  Future<void> _setStockAlertsEnabled(bool enabled) async {
+    try {
+      if (enabled && !await StockAlertService.instance.requestPermission()) {
+        _message(
+          'Allow StockWise notifications in your device settings to enable stock alerts.',
+          error: true,
+        );
+        return;
+      }
+      await const SessionStore().saveStockAlertsEnabled(enabled);
+      if (!mounted) return;
+      setState(() => _stockAlertsEnabled = enabled);
+      AppPreferencesScope.maybeOf(
+        context,
+        listen: false,
+      )?.update(stockAlertsEnabled: enabled);
+    } on PlatformException catch (error) {
+      _message('Could not update notification permission: ${error.message}', error: true);
+    } on MissingPluginException catch (error) {
+      _message('Stock alerts are not available on this device: $error', error: true);
+    }
   }
 
   Future<void> _loadSecurity() async {
@@ -77,6 +140,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _autoSignOut = privacy['auto_sign_out_idle'] == true;
         _analyticsConsent = analytics;
       });
+      AppPreferencesScope.maybeOf(
+        context,
+        listen: false,
+      )?.update(analyticsConsent: _analyticsConsent);
+      AppPreferencesScope.maybeOf(
+        context,
+        listen: false,
+      )?.update(autoSignOutIdle: _autoSignOut);
     } on ApiException catch (error) {
       if (mounted) _message(error.message, error: true);
     }
@@ -174,14 +245,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
         }),
         _api.updateUsageAnalyticsConsent(widget.token, _analyticsConsent),
       ]);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Settings saved.'),
-            backgroundColor: AppColors.success,
-          ),
-        );
-      }
+      if (!mounted) return;
+      AppPreferencesScope.maybeOf(context, listen: false)?.update(
+        theme: _theme,
+        dateFormat: _dateFormat,
+        currency: _currency,
+        density: _density,
+        autoSyncReports: _autoSync,
+        autoSignOutIdle: _autoSignOut,
+        invitationNotifications: _invitationNotifications,
+        prioritizeLowStock: _prioritizeLowStock,
+        analyticsConsent: _analyticsConsent,
+        stockAlertsEnabled: _stockAlertsEnabled,
+      );
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Settings saved.'),
+          backgroundColor: AppColors.success,
+        ),
+      );
     } on ApiException catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -193,6 +275,68 @@ class _SettingsScreenState extends State<SettingsScreen> {
       }
     } finally {
       if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _chooseAvatar() async {
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: const ['jpg', 'jpeg', 'png', 'webp'],
+        withData: true,
+      );
+      if (result == null) return;
+      final file = result.files.single;
+      final bytes = file.bytes;
+      if (bytes == null) {
+        _message('Could not read the selected image.', error: true);
+        return;
+      }
+      if (bytes.length > 650000) {
+        _message(
+          'Choose a JPEG, PNG, or WebP image smaller than 650 KB.',
+          error: true,
+        );
+        return;
+      }
+      final extension = file.extension?.toLowerCase();
+      final mimeType = switch (extension) {
+        'jpg' || 'jpeg' => 'image/jpeg',
+        'png' => 'image/png',
+        'webp' => 'image/webp',
+        _ => null,
+      };
+      if (mimeType == null) {
+        _message('Choose a JPEG, PNG, or WebP image.', error: true);
+        return;
+      }
+      final data = 'data:$mimeType;base64,${base64Encode(bytes)}';
+      setState(() => _uploadingAvatar = true);
+      final saved = await _api.updateAvatar(widget.token, data);
+      if (!mounted) return;
+      setState(() => _avatarData = saved['avatar_data']?.toString() ?? data);
+      _message('Profile image updated.');
+    } on ApiException catch (error) {
+      if (mounted) _message(error.message, error: true);
+    } on PlatformException catch (error) {
+      if (mounted)
+        _message('Could not select the image: ${error.message}', error: true);
+    } finally {
+      if (mounted) setState(() => _uploadingAvatar = false);
+    }
+  }
+
+  Future<void> _removeAvatar() async {
+    setState(() => _uploadingAvatar = true);
+    try {
+      await _api.updateAvatar(widget.token, null);
+      if (!mounted) return;
+      setState(() => _avatarData = null);
+      _message('Profile image removed.');
+    } on ApiException catch (error) {
+      if (mounted) _message(error.message, error: true);
+    } finally {
+      if (mounted) setState(() => _uploadingAvatar = false);
     }
   }
 
@@ -331,6 +475,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) => SettingsPage(
+    initialSection: widget.initialSection,
     settings: _settings,
     nameController: _name,
     reorderPointController: _reorderPoint,
@@ -343,6 +488,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     dateFormat: _dateFormat,
     density: _density,
     invitationNotifications: _invitationNotifications,
+    stockAlertsEnabled: _stockAlertsEnabled,
+    avatarData: _avatarData,
+    uploadingAvatar: _uploadingAvatar,
     prioritizeLowStock: _prioritizeLowStock,
     autoSync: _autoSync,
     loginAlerts: _loginAlerts,
@@ -369,7 +517,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     onLoginAlertsChanged: (v) => setState(() => _loginAlerts = v),
     onAutoSignOutChanged: (v) => setState(() => _autoSignOut = v),
     onAnalyticsConsentChanged: (v) => setState(() => _analyticsConsent = v),
+    onStockAlertsChanged: _setStockAlertsEnabled,
     onSave: _save,
+    onChooseAvatar: _chooseAvatar,
+    onRemoveAvatar: _removeAvatar,
     onChangePassword: _changePassword,
     onStartMfa: _startMfa,
     onDisableMfa: _disableMfa,

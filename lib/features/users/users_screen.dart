@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/network/api_client.dart';
-import '../../core/network/workspace_api.dart';
+import '../../core/network/apis/organizations_api.dart';
 import '../../core/theme/app_theme.dart';
 import 'users_page.dart';
 
@@ -24,7 +24,7 @@ class UsersScreen extends StatefulWidget {
 }
 
 class _UsersScreenState extends State<UsersScreen> {
-  final _api = WorkspaceApi(ApiClient());
+  final _api = OrganizationsApi(ApiClient());
   late Future<List<Map<String, dynamic>>> _members;
   bool get _canInvite => widget.role == 'owner' || widget.role == 'manager';
   @override

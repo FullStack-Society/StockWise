@@ -10,11 +10,17 @@ class SessionStore {
   static const _nameKey = 'mobile_user_name';
   static const _organizationKey = 'mobile_organization_id';
   static const _deviceKey = 'mobile_device_id';
+  static const _stockAlertsKey = 'mobile_stock_alerts_enabled';
 
   Future<String?> readToken() => _storage.read(key: _tokenKey);
   Future<String?> readEmail() => _storage.read(key: _userKey);
   Future<String?> readName() => _storage.read(key: _nameKey);
   Future<String?> readOrganizationId() => _storage.read(key: _organizationKey);
+  Future<bool> readStockAlertsEnabled() async =>
+      await _storage.read(key: _stockAlertsKey) == 'true';
+
+  Future<void> saveStockAlertsEnabled(bool enabled) =>
+      _storage.write(key: _stockAlertsKey, value: enabled.toString());
 
   Future<void> saveSession({
     required String token,

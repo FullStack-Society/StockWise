@@ -1,8 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/network/api_client.dart';
-import '../../core/network/workspace_api.dart';
+import '../../core/network/apis/inventory_api.dart';
+import '../../core/network/apis/sales_api.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/upc_scanner_dialog.dart';
+import 'product_barcode_dialog.dart';
 import 'sales_page.dart';
 
 class SalesScreen extends StatefulWidget {
@@ -20,7 +23,8 @@ class SalesScreen extends StatefulWidget {
 }
 
 class _SalesScreenState extends State<SalesScreen> {
-  final _api = WorkspaceApi(ApiClient());
+  final _inventoryApi = InventoryApi(ApiClient());
+  final _salesApi = SalesApi(ApiClient());
   late Future<List<Map<String, dynamic>>> _products;
   late Future<String?> _merchantQr;
   late Future<List<Map<String, dynamic>>> _movements;
@@ -33,13 +37,65 @@ class _SalesScreenState extends State<SalesScreen> {
   void initState() {
     super.initState();
     _load();
-    _merchantQr = _api.merchantQr(widget.token, widget.organizationId);
-    _movements = _api.inventoryMovements(widget.token, widget.organizationId);
+    _merchantQr = _salesApi.merchantQr(widget.token, widget.organizationId);
+    _movements = _inventoryApi.inventoryMovements(
+      widget.token,
+      widget.organizationId,
+    );
   }
 
   void _load() =>
-      _products = _api.inventory(widget.token, widget.organizationId);
+      _products = _inventoryApi.inventory(widget.token, widget.organizationId);
   int _int(dynamic value) => int.tryParse(value?.toString() ?? '') ?? 0;
+
+  Future<void> _scanProduct() async {
+    final upc = await showUpcScannerDialog(context);
+    if (upc == null || !mounted) return;
+
+    try {
+      final products = await _products;
+      if (!mounted) return;
+      Map<String, dynamic>? match;
+      for (final product in products) {
+        if (product['upc']?.toString() == upc) {
+          match = product;
+          break;
+        }
+      }
+      if (match == null || _int(match['quantity']) < 1) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('No in-stock product matches that UPC.'),
+            backgroundColor: AppColors.danger,
+          ),
+        );
+        return;
+      }
+      final id = _int(match['product_id']);
+      if ((_cart[id] ?? 0) >= _int(match['quantity'])) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Sale quantity cannot exceed available stock.'),
+            backgroundColor: AppColors.danger,
+          ),
+        );
+        return;
+      }
+      setState(() {
+        _cart[id] = (_cart[id] ?? 0) + 1;
+        _search = '';
+      });
+    } on ApiException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(error.message),
+            backgroundColor: AppColors.danger,
+          ),
+        );
+      }
+    }
+  }
 
   Future<void> _configureQr() async {
     if (widget.role != 'owner' && widget.role != 'manager') return;
@@ -80,14 +136,14 @@ class _SalesScreenState extends State<SalesScreen> {
         );
         if (value == null || !mounted) return;
 
-        await _api.updateMerchantQr(
+        await _salesApi.updateMerchantQr(
           widget.token,
           widget.organizationId,
           value.isEmpty ? null : value,
         );
         if (!mounted) return;
         setState(
-          () => _merchantQr = _api.merchantQr(
+          () => _merchantQr = _salesApi.merchantQr(
             widget.token,
             widget.organizationId,
           ),
@@ -121,7 +177,7 @@ class _SalesScreenState extends State<SalesScreen> {
     if (items.isEmpty) return;
     setState(() => _checkingOut = true);
     try {
-      final result = await _api.checkout(
+      final result = await _salesApi.checkout(
         widget.token,
         widget.organizationId,
         _payment,
@@ -135,7 +191,7 @@ class _SalesScreenState extends State<SalesScreen> {
         _cart.clear();
         _checkingOut = false;
         _load();
-        _movements = _api.inventoryMovements(
+        _movements = _inventoryApi.inventoryMovements(
           widget.token,
           widget.organizationId,
         );
@@ -172,9 +228,14 @@ class _SalesScreenState extends State<SalesScreen> {
     checkingOut: _checkingOut,
     onRefresh: () async => setState(() {
       _load();
-      _movements = _api.inventoryMovements(widget.token, widget.organizationId);
+      _movements = _inventoryApi.inventoryMovements(
+        widget.token,
+        widget.organizationId,
+      );
     }),
     onConfigureQr: _configureQr,
+    onScanProduct: _scanProduct,
+    onShowBarcode: (product) => showProductBarcodeDialog(context, product),
     onSearchChanged: (value) => setState(() => _search = value),
     onDecrease: (id) => setState(() {
       if ((_cart[id] ?? 0) <= 1) {

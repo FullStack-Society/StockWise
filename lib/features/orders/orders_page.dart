@@ -4,13 +4,14 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/section_card.dart';
 
 /// Orders presentation. The screen provides loaded orders and mutation actions.
-class OrdersPage extends StatelessWidget {
+class OrdersPage extends StatefulWidget {
   const OrdersPage({
     super.key,
     required this.orders,
     required this.onRefresh,
     required this.onCreate,
     required this.onHistory,
+    required this.onEdit,
     required this.onReceive,
     required this.onDelete,
   });
@@ -19,17 +20,54 @@ class OrdersPage extends StatelessWidget {
   final Future<void> Function() onRefresh;
   final VoidCallback onCreate;
   final VoidCallback onHistory;
+  final ValueChanged<Map<String, dynamic>> onEdit;
   final void Function(Map<String, dynamic> order, Map<String, dynamic> item)
   onReceive;
   final ValueChanged<Map<String, dynamic>> onDelete;
 
   @override
+  State<OrdersPage> createState() => _OrdersPageState();
+}
+
+class _OrdersPageState extends State<OrdersPage> {
+  DateTimeRange? _dateRange;
+
+  Future<void> _chooseDateRange() async {
+    final today = DateTime.now();
+    final range = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(today.year - 10),
+      lastDate: DateTime(today.year + 1, 12, 31),
+      initialDateRange: _dateRange,
+    );
+    if (range != null && mounted) setState(() => _dateRange = range);
+  }
+
+  List<Map<String, dynamic>> _filterOrders(List<Map<String, dynamic>> orders) {
+    final range = _dateRange;
+    if (range == null) return orders;
+    final start = DateTime(
+      range.start.year,
+      range.start.month,
+      range.start.day,
+    );
+    final end = DateTime(range.end.year, range.end.month, range.end.day);
+    return orders.where((order) {
+      final timestamp = DateTime.tryParse('${order['created_at'] ?? ''}')
+          ?.toLocal();
+      if (timestamp == null) return false;
+      final day = DateTime(timestamp.year, timestamp.month, timestamp.day);
+      return !day.isBefore(start) && !day.isAfter(end);
+    }).toList();
+  }
+
+  @override
   Widget build(
     BuildContext context,
   ) => FutureBuilder<List<Map<String, dynamic>>>(
-    future: orders,
+    future: widget.orders,
     builder: (context, snapshot) => RefreshIndicator(
-      onRefresh: onRefresh,
+      onRefresh: widget.onRefresh,
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -44,19 +82,33 @@ class OrdersPage extends StatelessWidget {
             spacing: 8,
             children: [
               OutlinedButton.icon(
-                onPressed: onHistory,
+                onPressed: widget.onHistory,
                 icon: const Icon(Icons.history),
                 label: const Text('History'),
               ),
               FilledButton.icon(
-                onPressed: onCreate,
+                onPressed: widget.onCreate,
                 icon: const Icon(Icons.add),
                 label: const Text('Create order'),
               ),
+              OutlinedButton.icon(
+                onPressed: _chooseDateRange,
+                icon: const Icon(Icons.date_range_outlined),
+                label: Text(
+                  _dateRange == null
+                      ? 'Filter dates'
+                      : '${_dateRange!.start.month}/${_dateRange!.start.day}–${_dateRange!.end.month}/${_dateRange!.end.day}',
+                ),
+              ),
+              if (_dateRange != null)
+                TextButton(
+                  onPressed: () => setState(() => _dateRange = null),
+                  child: const Text('Clear'),
+                ),
             ],
           ),
           const SizedBox(height: 14),
-          if (snapshot.hasData) _orderStats(snapshot.data!),
+          if (snapshot.hasData) _orderStats(_filterOrders(snapshot.data!)),
           if (snapshot.hasData) const SizedBox(height: 10),
           if (snapshot.hasError)
             SectionCard(
@@ -66,7 +118,10 @@ class OrdersPage extends StatelessWidget {
                     snapshot.error.toString(),
                     style: const TextStyle(color: AppColors.danger),
                   ),
-                  TextButton(onPressed: onRefresh, child: const Text('Retry')),
+                  TextButton(
+                    onPressed: widget.onRefresh,
+                    child: const Text('Retry'),
+                  ),
                 ],
               ),
             ),
@@ -75,8 +130,8 @@ class OrdersPage extends StatelessWidget {
               padding: EdgeInsets.all(32),
               child: Center(child: CircularProgressIndicator()),
             ),
-          if (snapshot.hasData && snapshot.data!.isEmpty)
-            const SectionCard(
+          if (snapshot.hasData && _filterOrders(snapshot.data!).isEmpty)
+            SectionCard(
               child: Column(
                 children: [
                   Icon(
@@ -86,23 +141,30 @@ class OrdersPage extends StatelessWidget {
                   ),
                   SizedBox(height: 8),
                   Text(
-                    'No purchase order yet',
+                    _dateRange == null
+                        ? 'No purchase order yet'
+                        : 'No purchase orders in this date range',
                     style: TextStyle(fontWeight: FontWeight.w700),
                   ),
                   SizedBox(height: 4),
                   Text(
-                    'Orders stay separate from on-hand inventory until you receive them.',
+                    _dateRange == null
+                        ? 'Orders stay separate from on-hand inventory until you receive them.'
+                        : 'Try selecting a different date range or clear the filter.',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: AppColors.muted, fontSize: 12),
                   ),
                 ],
               ),
             ),
-          for (final order in snapshot.data ?? const <Map<String, dynamic>>[])
+          for (final order in _filterOrders(
+            snapshot.data ?? const <Map<String, dynamic>>[],
+          ))
             OrderCard(
               order: order,
-              onReceive: (item) => onReceive(order, item),
-              onDelete: () => onDelete(order),
+              onEdit: () => widget.onEdit(order),
+              onReceive: (item) => widget.onReceive(order, item),
+              onDelete: () => widget.onDelete(order),
             ),
         ],
       ),
@@ -156,10 +218,12 @@ class OrderCard extends StatelessWidget {
   const OrderCard({
     super.key,
     required this.order,
+    required this.onEdit,
     required this.onReceive,
     required this.onDelete,
   });
   final Map<String, dynamic> order;
+  final VoidCallback onEdit;
   final ValueChanged<Map<String, dynamic>> onReceive;
   final VoidCallback onDelete;
 
@@ -187,10 +251,19 @@ class OrderCard extends StatelessWidget {
                 ),
                 PopupMenuButton<String>(
                   onSelected: (value) {
+                    if (value == 'edit') onEdit();
                     if (value == 'delete') onDelete();
                   },
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(value: 'delete', child: Text('Delete order')),
+                  itemBuilder: (_) => [
+                    if (status == 'Open')
+                      const PopupMenuItem(
+                        value: 'edit',
+                        child: Text('Edit order'),
+                      ),
+                    const PopupMenuItem(
+                      value: 'delete',
+                      child: Text('Delete order'),
+                    ),
                   ],
                 ),
                 Container(

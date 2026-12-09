@@ -10,6 +10,7 @@ class ReportsPage extends StatelessWidget {
     super.key,
     required this.isStaff,
     required this.data,
+    required this.periodDays,
     required this.group,
     required this.zoom,
     required this.money,
@@ -18,10 +19,12 @@ class ReportsPage extends StatelessWidget {
     required this.onExport,
     required this.onGroupChanged,
     required this.onZoomChanged,
+    required this.onPeriodChanged,
   });
 
   final bool isStaff;
   final Future<ReportBundle> data;
+  final int periodDays;
   final String group;
   final int zoom;
   final String Function(dynamic, String) money;
@@ -30,6 +33,7 @@ class ReportsPage extends StatelessWidget {
   final ValueChanged<ReportBundle> onExport;
   final ValueChanged<String> onGroupChanged;
   final ValueChanged<int> onZoomChanged;
+  final ValueChanged<int> onPeriodChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -97,6 +101,20 @@ class ReportsPage extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerRight,
+              child: DropdownButton<int>(
+                value: periodDays,
+                onChanged: (value) {
+                  if (value != null) onPeriodChanged(value);
+                },
+                items: const [
+                  DropdownMenuItem(value: 30, child: Text('Last 30 days')),
+                  DropdownMenuItem(value: 90, child: Text('Last 90 days')),
+                  DropdownMenuItem(value: 365, child: Text('Last 365 days')),
+                ],
+              ),
+            ),
             if (snapshot.hasError)
               SectionCard(
                 child: Column(
@@ -134,6 +152,8 @@ class ReportsPage extends StatelessWidget {
                 categories: snapshot.data!.categories,
                 money: (value) => money(value, snapshot.data!.currency),
               ),
+              const SizedBox(height: 12),
+              UsageAnalyticsPanel(data: snapshot.data!),
               const SizedBox(height: 12),
               MostIssued(
                 report: snapshot.data!.report,

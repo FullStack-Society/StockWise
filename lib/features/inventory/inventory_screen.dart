@@ -2,8 +2,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart' as services;
 
 import '../../core/network/api_client.dart';
-import '../../core/network/workspace_api.dart';
+import '../../core/network/apis/inventory_api.dart';
+import '../../core/network/apis/settings_api.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/csv_files.dart';
+import '../../core/widgets/upc_scanner_dialog.dart';
 import 'inventory_components.dart';
 import 'inventory_page.dart';
 
@@ -20,10 +23,13 @@ class InventoryScreen extends StatefulWidget {
 }
 
 class _InventoryScreenState extends State<InventoryScreen> {
-  final _api = WorkspaceApi(ApiClient());
+  final _api = InventoryApi(ApiClient());
+  final _settingsApi = SettingsApi(ApiClient());
   final _search = TextEditingController();
   String? _status;
   int? _categoryId;
+  int _page = 1;
+  final Set<int> _selectedProductIds = {};
   late Future<List<Map<String, dynamic>>> _items;
   late Future<List<Map<String, dynamic>>> _categories;
 
@@ -47,6 +53,32 @@ class _InventoryScreenState extends State<InventoryScreen> {
     stockStatus: _status,
     categoryId: _categoryId,
   );
+
+  void _applyFilters() {
+    setState(() {
+      _page = 1;
+      _selectedProductIds.clear();
+      _load();
+    });
+  }
+
+  void _toggleProductSelection(int productId) {
+    setState(() {
+      if (!_selectedProductIds.add(productId)) {
+        _selectedProductIds.remove(productId);
+      }
+    });
+  }
+
+  void _togglePageSelection(List<int> productIds) {
+    setState(() {
+      if (productIds.every(_selectedProductIds.contains)) {
+        _selectedProductIds.removeAll(productIds);
+      } else {
+        _selectedProductIds.addAll(productIds);
+      }
+    });
+  }
 
   Future<void> _addProduct({Map<String, dynamic>? product}) async {
     List<Map<String, dynamic>> categories;
@@ -90,18 +122,34 @@ class _InventoryScreenState extends State<InventoryScreen> {
                   inventoryEntryField(name, 'Product name'),
                   inventoryEntryField(sku, 'SKU'),
                   inventoryEntryField(price, 'Unit price', numeric: true),
-                  TextFormField(
-                    controller: upc,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'UPC-A (optional)',
-                    ),
-                    validator: (value) =>
-                        value != null &&
-                            value.isNotEmpty &&
-                            !RegExp(r'^\d{12}$').hasMatch(value)
-                        ? 'UPC-A must contain exactly 12 digits.'
-                        : null,
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextFormField(
+                          controller: upc,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                            labelText: 'UPC-A (optional)',
+                          ),
+                          validator: (value) =>
+                              value != null &&
+                                  value.isNotEmpty &&
+                                  !RegExp(r'^\d{12}$').hasMatch(value)
+                              ? 'UPC-A must contain exactly 12 digits.'
+                              : null,
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Scan UPC-A',
+                        onPressed: () async {
+                          final scanned = await showUpcScannerDialog(context);
+                          if (scanned != null && context.mounted) {
+                            update(() => upc.text = scanned);
+                          }
+                        },
+                        icon: const Icon(Icons.qr_code_scanner),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 10),
                   DropdownButtonFormField<int?>(
@@ -332,18 +380,91 @@ class _InventoryScreenState extends State<InventoryScreen> {
       ),
     );
     if (confirmed != true || !mounted) return;
+    final productId = int.parse(product['product_id'].toString());
     try {
-      await _api.deleteProduct(
-        widget.token,
-        widget.organizationId,
-        int.parse(product['product_id'].toString()),
-      );
+      await _api.deleteProduct(widget.token, widget.organizationId, productId);
       if (mounted) {
-        setState(_load);
+        setState(() {
+          _selectedProductIds.remove(productId);
+          _page = 1;
+          _load();
+        });
         _notice('Inventory item deleted.');
       }
     } on ApiException catch (error) {
       if (mounted) _notice(error.message, error: true);
+    }
+  }
+
+  Future<void> _deleteSelectedProducts() async {
+    List<Map<String, dynamic>> products;
+    try {
+      products = await _items;
+    } on ApiException catch (error) {
+      if (mounted) _notice(error.message, error: true);
+      return;
+    }
+    if (!mounted) return;
+    final selected = products.where((product) {
+      final id = int.tryParse('${product['product_id']}');
+      return id != null && _selectedProductIds.contains(id);
+    }).toList();
+    if (selected.isEmpty) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete selected products?'),
+        content: Text(
+          'Delete ${selected.length} selected products? This action cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+            child: const Text('Delete selected'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    final deletedIds = <int>[];
+    try {
+      for (final product in selected) {
+        final productId = int.parse(product['product_id'].toString());
+        await _api.deleteProduct(
+          widget.token,
+          widget.organizationId,
+          productId,
+        );
+        deletedIds.add(productId);
+      }
+      if (mounted) {
+        setState(() {
+          _selectedProductIds.clear();
+          _page = 1;
+          _load();
+        });
+        _notice(
+          '${deletedIds.length} ${deletedIds.length == 1 ? 'product' : 'products'} deleted.',
+        );
+      }
+    } on ApiException catch (error) {
+      if (mounted) {
+        setState(() {
+          _selectedProductIds.removeAll(deletedIds);
+          _load();
+        });
+        final message = deletedIds.isEmpty
+            ? error.message
+            : 'Deleted ${deletedIds.length} products before the next delete failed: ${error.message}';
+        _notice(message, error: true);
+      }
     }
   }
 
@@ -615,6 +736,29 @@ class _InventoryScreenState extends State<InventoryScreen> {
               },
               child: const Text('Copy CSV'),
             ),
+            FilledButton.icon(
+              onPressed: () async {
+                try {
+                  final savedPath = await CsvFiles.saveCsv(
+                    fileName: 'stockwise-inventory.csv',
+                    contents: csv,
+                  );
+                  if (savedPath != null && context.mounted) {
+                    Navigator.pop(context);
+                    _notice('Inventory CSV saved.');
+                  }
+                } on Exception catch (error) {
+                  if (context.mounted) {
+                    _notice(
+                      'Could not save inventory CSV: $error',
+                      error: true,
+                    );
+                  }
+                }
+              },
+              icon: const Icon(Icons.save_alt),
+              label: const Text('Save CSV'),
+            ),
             TextButton(
               onPressed: () => Navigator.pop(context),
               child: const Text('Close'),
@@ -631,30 +775,86 @@ class _InventoryScreenState extends State<InventoryScreen> {
     final input = TextEditingController();
     final csv = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Import inventory CSV'),
-        content: SizedBox(
-          width: 560,
-          child: TextField(
-            controller: input,
-            minLines: 8,
-            maxLines: 14,
-            decoration: const InputDecoration(
-              hintText: 'Paste CSV with Product Name and SKU columns',
-              border: OutlineInputBorder(),
+      builder: (context) => StatefulBuilder(
+        builder: (context, update) => AlertDialog(
+          title: const Text('Import inventory CSV'),
+          content: SizedBox(
+            width: 560,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Wrap(
+                    spacing: 8,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          try {
+                            final selectedCsv = await CsvFiles.pickCsv();
+                            if (selectedCsv != null && context.mounted) {
+                              update(() => input.text = selectedCsv);
+                            }
+                          } on FormatException catch (error) {
+                            if (context.mounted) {
+                              _notice(error.message, error: true);
+                            }
+                          } on Exception catch (error) {
+                            if (context.mounted) {
+                              _notice(
+                                'Could not open CSV: $error',
+                                error: true,
+                              );
+                            }
+                          }
+                        },
+                        icon: const Icon(Icons.upload_file),
+                        label: const Text('Choose CSV file'),
+                      ),
+                      TextButton(
+                        onPressed: () async {
+                          try {
+                            await CsvFiles.saveCsv(
+                              fileName: 'stockwise-inventory-template.csv',
+                              contents: 'Product Name,SKU,UPC-A,Category,Description,Price,Variant,Quantity,Reorder Point\r\n',
+                            );
+                          } on Exception catch (error) {
+                            if (context.mounted) {
+                              _notice(
+                                'Could not save the CSV template: $error',
+                                error: true,
+                              );
+                            }
+                          }
+                        },
+                        child: const Text('Download template'),
+                      ),
+                    ],
+                  ),
+                ),
+                TextField(
+                  controller: input,
+                  minLines: 8,
+                  maxLines: 14,
+                  decoration: const InputDecoration(
+                    hintText: 'Or paste CSV with Product Name and SKU columns',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ],
             ),
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, input.text),
+              child: const Text('Import'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, input.text),
-            child: const Text('Import'),
-          ),
-        ],
       ),
     );
     input.dispose();
@@ -679,6 +879,9 @@ class _InventoryScreenState extends State<InventoryScreen> {
         widget.token,
         widget.organizationId,
       );
+      final defaults = await _settingsApi.inventoryDefaults(widget.token);
+      final defaultReorderPoint =
+          int.tryParse('${defaults['default_reorder_point']}') ?? 50;
       final issues = <String>[];
       var imported = 0;
       for (var i = 1; i < records.length; i++) {
@@ -697,7 +900,11 @@ class _InventoryScreenState extends State<InventoryScreen> {
           value(['quantity', 'stock', 'currentstock'], '0'),
         );
         final reorder = int.tryParse(
-          value(['reorderpoint', 'reorderlevel', 'minimumstock'], '50'),
+          value([
+            'reorderpoint',
+            'reorderlevel',
+            'minimumstock',
+          ], '$defaultReorderPoint'),
         );
         final upc = value(['upc', 'upca', 'barcode', 'gtin12']);
         final categoryName = value(['category', 'categoryname']);
@@ -788,13 +995,17 @@ class _InventoryScreenState extends State<InventoryScreen> {
     status: _status,
     categoryId: _categoryId,
     onRefresh: () async => setState(_load),
-    onSearch: () => setState(_load),
+    onSearch: _applyFilters,
     onStatusChanged: (value) => setState(() {
       _status = value;
+      _page = 1;
+      _selectedProductIds.clear();
       _load();
     }),
     onCategoryChanged: (value) => setState(() {
       _categoryId = value;
+      _page = 1;
+      _selectedProductIds.clear();
       _load();
     }),
     onManageCategories: _manageCategories,
@@ -806,5 +1017,11 @@ class _InventoryScreenState extends State<InventoryScreen> {
     onEdit: (product) => _addProduct(product: product),
     onAdjust: _adjustStock,
     onDelete: _deleteProduct,
+    onDeleteSelected: _deleteSelectedProducts,
+    onTogglePageSelection: _togglePageSelection,
+    onToggleProductSelection: _toggleProductSelection,
+    page: _page,
+    selectedProductIds: _selectedProductIds,
+    onPageChanged: (page) => setState(() => _page = page),
   );
 }

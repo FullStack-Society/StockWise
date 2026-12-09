@@ -12,12 +12,98 @@ class ReportBundle {
     this.report,
     this.categories,
     this.purchaseOrderValue,
-    this.currency,
-  );
+    this.currency, {
+    this.usageAnalytics,
+    this.usageAnalyticsError,
+  });
   final Map<String, dynamic> report;
   final List<Map<String, dynamic>> categories;
   final double purchaseOrderValue;
   final String currency;
+  final Map<String, dynamic>? usageAnalytics;
+  final String? usageAnalyticsError;
+}
+
+class UsageAnalyticsPanel extends StatelessWidget {
+  const UsageAnalyticsPanel({super.key, required this.data});
+  final ReportBundle data;
+
+  static const _pageLabels = <String, String>{
+    'dashboard': 'Dashboard',
+    'inventory': 'Inventory',
+    'orders': 'Orders',
+    'reports': 'Reports',
+    'settings': 'Settings',
+    'users': 'Users',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final summary = data.usageAnalytics;
+    final pages = (summary?['by_page'] as List? ?? const [])
+        .whereType<Map>()
+        .toList();
+    return SectionCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Anonymous App Usage',
+            style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            summary == null
+                ? 'Usage analytics for opted-in members'
+                : 'Last ${summary['days'] ?? 30} days · opted-in members only',
+            style: const TextStyle(color: AppColors.muted, fontSize: 10),
+          ),
+          const SizedBox(height: 10),
+          if (data.usageAnalyticsError != null)
+            Text(
+              data.usageAnalyticsError!,
+              style: const TextStyle(color: AppColors.danger, fontSize: 11),
+            )
+          else if (summary == null || pages.isEmpty)
+            const Text(
+              'No opted-in page visits have been collected yet. Members can enable analytics in Settings → Security & Privacy.',
+              style: TextStyle(color: AppColors.muted, fontSize: 11),
+            )
+          else ...[
+            Text(
+              '${summary['total_views'] ?? 0} visits',
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 6),
+            for (final item in pages)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        _pageLabels['${item['page']}'] ??
+                            '${item['page'] ?? 'Other'}',
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    ),
+                    Text(
+                      '${item['views'] ?? 0}',
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+          const SizedBox(height: 8),
+          const Text(
+            'Counts are grouped by page, organization, and day. No person or inventory details are included.',
+            style: TextStyle(color: AppColors.muted, fontSize: 9),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class KpiGrid extends StatelessWidget {

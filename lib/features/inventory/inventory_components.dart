@@ -73,12 +73,16 @@ class ProductCard extends StatelessWidget {
   const ProductCard({
     super.key,
     required this.product,
+    required this.selected,
+    required this.onSelectionChanged,
     required this.onStocktake,
     required this.onEdit,
     required this.onAdjust,
     required this.onDelete,
   });
   final Map<String, dynamic> product;
+  final bool selected;
+  final VoidCallback onSelectionChanged;
   final VoidCallback onStocktake;
   final VoidCallback onEdit, onAdjust, onDelete;
   @override
@@ -100,6 +104,11 @@ class ProductCard extends StatelessWidget {
       child: SectionCard(
         child: Row(
           children: [
+            Checkbox(
+              value: selected,
+              visualDensity: VisualDensity.compact,
+              onChanged: (_) => onSelectionChanged(),
+            ),
             Container(
               width: 38,
               height: 38,

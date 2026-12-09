@@ -24,6 +24,7 @@ class DashboardRepository {
   Future<DashboardData> load({
     required String token,
     required int organizationId,
+    int days = 7,
   }) async {
     final responses = await Future.wait([
       _api.get(
@@ -42,7 +43,7 @@ class DashboardRepository {
         '/api/reports/dashboard-stock-flow',
         token: token,
         organizationId: organizationId,
-        query: {'days': '7'},
+        query: {'days': '$days'},
       ),
     ]);
     final products = _rows(responses[0]);
@@ -54,10 +55,11 @@ class DashboardRepository {
       0,
       (total, row) => total + _int(row['quantity']),
     );
-    final critical = products.where((row) => _int(row['quantity']) <= 25).length;
+    final critical = products.where((row) => _int(row['quantity']) <= 0).length;
     final lowStock = products.where((row) {
       final quantity = _int(row['quantity']);
-      return quantity > 25 && quantity <= 50;
+      final reorderPoint = _int(row['reorder_point']);
+      return quantity > 0 && quantity <= reorderPoint;
     }).length;
     final openOrders = orders.where((order) {
       final status = (order['status'] ?? order['order_status'] ?? '')

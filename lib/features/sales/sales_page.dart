@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/preferences/app_preferences.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/section_card.dart';
 
@@ -20,6 +21,8 @@ class SalesPage extends StatelessWidget {
     required this.checkingOut,
     required this.onRefresh,
     required this.onConfigureQr,
+    required this.onScanProduct,
+    required this.onShowBarcode,
     required this.onSearchChanged,
     required this.onDecrease,
     required this.onPaymentChanged,
@@ -39,6 +42,8 @@ class SalesPage extends StatelessWidget {
   final bool checkingOut;
   final Future<void> Function() onRefresh;
   final VoidCallback onConfigureQr;
+  final VoidCallback onScanProduct;
+  final ValueChanged<Map<String, dynamic>> onShowBarcode;
   final ValueChanged<String> onSearchChanged;
   final ValueChanged<int> onDecrease;
   final ValueChanged<String> onPaymentChanged;
@@ -81,12 +86,25 @@ class SalesPage extends StatelessWidget {
             style: TextStyle(color: AppColors.muted, fontSize: 12),
           ),
           const SizedBox(height: 10),
-          TextField(
-            decoration: const InputDecoration(
-              hintText: 'Search product, SKU, or scan UPC',
-              prefixIcon: Icon(Icons.search),
-            ),
-            onChanged: (value) => onSearchChanged(value.trim().toLowerCase()),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  decoration: const InputDecoration(
+                    hintText: 'Search product or SKU',
+                    prefixIcon: Icon(Icons.search),
+                  ),
+                  onChanged: (value) =>
+                      onSearchChanged(value.trim().toLowerCase()),
+                ),
+              ),
+              const SizedBox(width: 4),
+              IconButton.filledTonal(
+                tooltip: 'Scan UPC',
+                onPressed: onScanProduct,
+                icon: const Icon(Icons.qr_code_scanner),
+              ),
+            ],
           ),
           const SizedBox(height: 14),
           SectionCard(
@@ -124,7 +142,7 @@ class SalesPage extends StatelessWidget {
                               ),
                             ),
                             Text(
-                              '${entry.value} × ₱${salesDouble(product['price']).toStringAsFixed(2)}',
+                              '${entry.value} × ${AppPreferencesScope.of(context).formatMoney(salesDouble(product['price']))}',
                               style: const TextStyle(fontSize: 12),
                             ),
                             IconButton(
@@ -165,7 +183,7 @@ class SalesPage extends StatelessWidget {
                             style: TextStyle(fontWeight: FontWeight.w700),
                           ),
                           Text(
-                            '₱${total.toStringAsFixed(2)}',
+                            AppPreferencesScope.of(context).formatMoney(total),
                             style: const TextStyle(
                               fontWeight: FontWeight.w700,
                               fontSize: 17,
@@ -329,9 +347,17 @@ class SalesPage extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        '₱${salesDouble(product['price']).toStringAsFixed(2)}',
+                        AppPreferencesScope.of(context)
+                            .formatMoney(salesDouble(product['price'])),
                         style: const TextStyle(fontWeight: FontWeight.w600),
                       ),
+                      if ((product['upc']?.toString() ?? '').isNotEmpty)
+                        IconButton(
+                          tooltip: 'Show UPC barcode',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () => onShowBarcode(product),
+                          icon: const Icon(Icons.barcode_reader),
+                        ),
                       const SizedBox(width: 8),
                       IconButton.filledTonal(
                         tooltip: 'Add to sale',
@@ -401,7 +427,7 @@ class SalesPage extends StatelessWidget {
                         contentPadding: EdgeInsets.zero,
                         title: Text('${sale['product_name'] ?? 'Product'}'),
                         subtitle: Text(
-                          '${sale['remarks'] ?? ''} · ${sale['created_at'] ?? ''}',
+                          '${sale['remarks'] ?? ''} · ${AppPreferencesScope.of(context).formatDate(sale['created_at'])}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),

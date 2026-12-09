@@ -77,4 +77,67 @@ abstract final class AppTheme {
       dividerColor: AppColors.border,
     );
   }
+
+  static ThemeData get light {
+    const surface = Color(0xFFF4F6F8);
+    const panel = Colors.white;
+    const foreground = Color(0xFF171B20);
+    const muted = Color(0xFF5F6872);
+    final scheme = const ColorScheme.light(
+      surface: surface,
+      primary: AppColors.accent,
+      onPrimary: Colors.white,
+      secondary: AppColors.success,
+      error: Color(0xFFB4232D),
+    );
+    return ThemeData(
+      useMaterial3: true,
+      brightness: Brightness.light,
+      colorScheme: scheme,
+      scaffoldBackgroundColor: surface,
+      fontFamily: 'Roboto',
+      appBarTheme: const AppBarTheme(
+        backgroundColor: panel,
+        foregroundColor: foreground,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+      ),
+      cardTheme: CardThemeData(
+        color: panel,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          side: const BorderSide(color: Color(0xFFD8DDE3)),
+          borderRadius: BorderRadius.circular(4),
+        ),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: panel,
+        indicatorColor: AppColors.accentSoft,
+        labelTextStyle: WidgetStateProperty.resolveWith(
+          (states) => TextStyle(
+            color: states.contains(WidgetState.selected) ? foreground : muted,
+            fontSize: 11,
+          ),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: AppColors.accent,
+          foregroundColor: Colors.white,
+          shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+        ),
+      ),
+      textTheme: const TextTheme(
+        headlineSmall: TextStyle(
+          color: foreground,
+          fontWeight: FontWeight.w700,
+        ),
+        titleLarge: TextStyle(color: foreground, fontWeight: FontWeight.w600),
+        bodyMedium: TextStyle(color: foreground),
+        bodySmall: TextStyle(color: muted),
+      ),
+      dividerColor: const Color(0xFFD8DDE3),
+    );
+  }
 }
