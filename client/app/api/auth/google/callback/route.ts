@@ -16,9 +16,6 @@ const STATE_COOKIE = "stockwise_google_state";
 const NONCE_COOKIE = "stockwise_google_nonce";
 const MODE_COOKIE = "stockwise_google_mode";
 const GOOGLE_REGISTRATION_COOKIE = "stockwise_google_registration";
-const CALLBACK_URI =
-  process.env.GOOGLE_REDIRECT_URI ??
-  "http://localhost:3000/api/auth/google/callback";
 
 type GoogleLoginResponse = {
   user?: { id: string; name: string; email: string; role: string } | null;
@@ -55,8 +52,6 @@ export async function GET(request: NextRequest) {
   const expectedState = jar.get(STATE_COOKIE)?.value;
   const nonce = jar.get(NONCE_COOKIE)?.value;
   const code = request.nextUrl.searchParams.get("code");
-  const clientId = process.env.GOOGLE_CLIENT_ID;
-  const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
 
   jar.delete(STATE_COOKIE);
   jar.delete(NONCE_COOKIE);
@@ -80,40 +75,14 @@ export async function GET(request: NextRequest) {
     });
     return failure(request, mode);
   }
-  if (!clientId || !clientSecret) {
-    console.error("Google sign-in is missing OAuth client configuration.", {
-      hasClientId: Boolean(clientId),
-      hasClientSecret: Boolean(clientSecret),
-    });
-    return failure(request, mode);
-  }
-
   try {
-    const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        code,
-        client_id: clientId,
-        client_secret: clientSecret,
-        redirect_uri: CALLBACK_URI,
-        grant_type: "authorization_code",
-      }),
-      cache: "no-store",
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!tokenResponse.ok) {
-      const tokenError = await tokenResponse.json().catch(() => ({}));
-      console.error("Google authorization code exchange failed.", {
-        status: tokenResponse.status,
-        error:
-          tokenError && typeof tokenError === "object" && "error" in tokenError
-            ? tokenError.error
-            : "unknown",
-      });
-      return failure(request, mode);
-    }
-    const tokens: { id_token?: string } = await tokenResponse.json();
+    const tokens = await apiRequest<{ id_token?: string }>(
+      ENDPOINTS.auth.googleWebExchange,
+      {
+        method: "POST",
+        body: { code },
+      },
+    );
     if (!tokens.id_token) {
       console.error("Google token response did not contain an ID token.");
       return failure(request, mode);

@@ -11,6 +11,9 @@ const config: AppConfig = {
   clientUrl: "http://localhost:3000",
   databaseUrl: "postgresql://unused",
   internalApiKey: "a".repeat(32),
+  mobileTokenSecret: "b".repeat(32),
+  googleWebClientId: "web-client.apps.googleusercontent.com",
+  googleDesktopClientId: "desktop-client.apps.googleusercontent.com",
   smtpHost: "smtp.gmail.com",
   smtpPort: 587,
   ownerName: "StockWise Owner",
@@ -70,6 +73,69 @@ test("root route identifies the API", async () => {
     name: "StockWise API",
     message: "Welcome to StockWise.",
     health: "/api/health/",
+  });
+});
+
+test("Google desktop client ID is available as public OAuth configuration", async () => {
+  const response = await fetch(`${baseUrl}/api/auth/google/desktop-client`);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    client_id: "desktop-client.apps.googleusercontent.com",
+    token_exchange_configured: false,
+  });
+  assert.equal(response.headers.get("cache-control"), "public, max-age=300");
+});
+
+test("Google Web OAuth configuration exposes only public client settings", async () => {
+  const response = await fetch(`${baseUrl}/api/auth/google/web-client`);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    client_id: "web-client.apps.googleusercontent.com",
+    redirect_uri: "http://localhost:3000/api/auth/google/callback",
+    token_exchange_configured: false,
+  });
+  assert.equal(response.headers.get("cache-control"), "public, max-age=300");
+});
+
+test("Google Web code exchange requires the internal API key", async () => {
+  const response = await fetch(`${baseUrl}/api/auth/google/web-exchange`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code: "authorization-code" }),
+  });
+  assert.equal(response.status, 401);
+});
+
+test("Google Web code exchange reports missing server credentials", async () => {
+  const response = await fetch(`${baseUrl}/api/auth/google/web-exchange`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Internal-API-Key": config.internalApiKey,
+    },
+    body: JSON.stringify({ code: "authorization-code" }),
+  });
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), {
+    detail:
+      "Google Web OAuth is missing GOOGLE_WEB_CLIENT_ID or GOOGLE_WEB_CLIENT_SECRET in the API environment.",
+  });
+});
+
+test("Google code exchange explains when server-side OAuth credentials are missing", async () => {
+  const response = await fetch(`${baseUrl}/api/auth/google/exchange`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      code: "authorization-code",
+      code_verifier: "a".repeat(43),
+      redirect_uri: "http://127.0.0.1:12345",
+    }),
+  });
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), {
+    detail:
+      "Google Desktop OAuth is missing GOOGLE_DESKTOP_CLIENT_ID or GOOGLE_DESKTOP_CLIENT_SECRET in the API environment.",
   });
 });
 

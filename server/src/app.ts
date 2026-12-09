@@ -22,6 +22,9 @@ export function createApp(config: AppConfig, pool: Pool) {
       methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
       allowedHeaders: [
         "Content-Type",
+        "Authorization",
+        "Authorization",
+        "X-StockWise-Client",
         "X-Internal-API-Key",
         "X-User-Email",
         "X-Organization-ID",

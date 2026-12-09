@@ -22,7 +22,8 @@ export const merchantQrSchema = z.object({
     .string()
     .min(32)
     .max(2_100_000)
-    .regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/),
+    .regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/)
+    .nullable(),
 });
 
 export type SaleInput = z.input<typeof saleSchema>;

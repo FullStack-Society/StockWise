@@ -3,6 +3,7 @@ import type { NextFunction, Request, Response } from "express";
 import type { Pool } from "pg";
 import type { AppConfig } from "../config/app-config.js";
 import { HttpError } from "./error-handler.js";
+import { verifyMobileAccessToken } from "../services/mobile-token.js";
 import type { OrganizationContext } from "../types/organization.js";
 
 function headerString(
@@ -13,6 +14,20 @@ function headerString(
 
 export function requireInternalApiKey(config: AppConfig) {
   return (req: Request, _res: Response, next: NextFunction) => {
+    const authorization = headerString(req.headers.authorization);
+    if (authorization?.startsWith("Bearer ")) {
+      const token = authorization.slice("Bearer ".length).trim();
+      void verifyMobileAccessToken(config.mobileTokenSecret, token)
+        .then((email) => {
+          req.actorEmail = email;
+          next();
+        })
+        .catch(() =>
+          next(new HttpError(401, "Invalid or expired mobile access token.")),
+        );
+      return;
+    }
+
     const supplied = headerString(req.headers["x-internal-api-key"]);
     const expectedBuffer = Buffer.from(config.internalApiKey);
     const suppliedBuffer = Buffer.from(supplied ?? "");
@@ -86,7 +101,11 @@ export function requireOrganizationMembership(pool: Pool, config: AppConfig) {
         const organizationHeader = headerString(
           req.headers["x-organization-id"],
         );
-        const emailHeader = headerString(req.headers["x-user-email"]);
+        // Mobile requests authenticate with a signed bearer token, which sets
+        // actorEmail in requireInternalApiKey. Web requests continue to pass
+        // X-User-Email together with the internal API key.
+        const emailHeader =
+          req.actorEmail ?? headerString(req.headers["x-user-email"]);
         const organizationId = Number(organizationHeader);
         const email = emailHeader?.trim().toLowerCase();
 

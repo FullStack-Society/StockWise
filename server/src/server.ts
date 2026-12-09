@@ -7,7 +7,7 @@ const config = loadConfig();
 const pool = createPool(config);
 await seedInitialOwner(pool, config);
 const app = createApp(config, pool);
-const server = app.listen(config.appPort, () => {
+const server = app.listen(config.appPort, "0.0.0.0", () => {
   console.info(
     `[StockWise Node API] Listening on port ${config.appPort} (${config.appEnv}).`,
   );

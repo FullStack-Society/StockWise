@@ -71,6 +71,32 @@ export const googleCredentialSchema = z.object({
   mode: z.enum(["login", "register"]).default("login"),
 });
 
+export const googleCodeExchangeSchema = z.object({
+  code: z.string().min(1).max(2048),
+  code_verifier: z
+    .string()
+    .min(43)
+    .max(128)
+    .regex(/^[A-Za-z0-9._~-]+$/),
+  redirect_uri: z.string().url().refine((value) => {
+    try {
+      const uri = new URL(value);
+      return uri.protocol === "http:"
+        && uri.hostname === "127.0.0.1"
+        && uri.port.length > 0
+        && uri.pathname === "/"
+        && !uri.search
+        && !uri.hash;
+    } catch {
+      return false;
+    }
+  }, "Use the desktop application's loopback redirect URI."),
+});
+
+export const googleWebCodeExchangeSchema = z.object({
+  code: z.string().min(1).max(2048),
+});
+
 export const googleRegistrationSchema = z.object({
   credential: z.string().min(1).max(8192),
   nonce: z.string().min(16).max(128),

@@ -191,6 +191,10 @@ Edit `server/.env` and configure at least:
 - `DATABASE_URL` — PostgreSQL connection URL.
 - `INTERNAL_API_KEY` — private key shared with the Next.js server.
 - `CLIENT_URL` — frontend origin, usually `http://localhost:3000`.
+- `GOOGLE_WEB_CLIENT_ID` and `GOOGLE_WEB_CLIENT_SECRET` — optional Web OAuth
+  credentials used by the API to exchange web sign-in codes. Set
+  `GOOGLE_WEB_REDIRECT_URI` only when the registered redirect differs from
+  `${CLIENT_URL}/api/auth/google/callback`.
 
 Before starting the application, provision a PostgreSQL database configured for
 StockWise. Keep database credentials and private database setup details out of
@@ -235,9 +239,16 @@ BACKEND_API_KEY=the-same-private-value-as-server-INTERNAL_API_KEY
 SESSION_SECRET=your-unique-random-secret-at-least-32-characters
 ```
 
-Google sign-in is optional. To enable it, configure `GOOGLE_CLIENT_ID`,
-`GOOGLE_CLIENT_SECRET`, and `GOOGLE_REDIRECT_URI` in the frontend environment,
-and `GOOGLE_CLIENT_ID` in `server/.env`. The redirect URI must match the one
+Google sign-in is optional. To enable web sign-in, configure
+`GOOGLE_WEB_CLIENT_ID`, `GOOGLE_WEB_CLIENT_SECRET`, and optionally
+`GOOGLE_WEB_REDIRECT_URI` in `server/.env`. The Next.js server reads the public
+client ID and redirect URI from the API; the OAuth client secret stays only in
+the backend environment. For desktop sign-in, also configure a Google OAuth
+client of type Desktop app as `GOOGLE_DESKTOP_CLIENT_ID` in
+`server/.env` and set its `GOOGLE_DESKTOP_CLIENT_SECRET` there as well. The
+desktop reads the public client ID from the API; the API exchanges the
+authorization code using the server-side secret. Neither credential needs to
+be added to the desktop environment. The redirect URI must match the one
 registered with Google. Manual registration email verification, password-reset
 email, and new-device alerts require SMTP settings in `server/.env`.
 

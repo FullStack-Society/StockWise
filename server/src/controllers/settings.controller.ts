@@ -66,6 +66,19 @@ async function transaction<T>(
 
 function requireSettingsActor(config: AppConfig) {
   return (req: Request, _res: Response, next: NextFunction) => {
+    // requireInternalApiKey has already verified a mobile bearer token and
+    // populated actorEmail. Reuse that verified identity instead of demanding
+    // the browser-only signed X-User-Email context from native clients.
+    const verifiedMobileEmail = (req as Request & { actorEmail?: string })
+      .actorEmail;
+    if (verifiedMobileEmail) {
+      (req as SettingsRequest).actorEmail = verifiedMobileEmail
+        .trim()
+        .toLowerCase();
+      next();
+      return;
+    }
+
     const emailHeader = req.headers["x-user-email"];
     const timestampHeader = req.headers["x-actor-timestamp"];
     const signatureHeader = req.headers["x-actor-signature"];

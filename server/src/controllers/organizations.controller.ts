@@ -46,6 +46,7 @@ function queryValue(
   name: string,
   minimumLength = 3,
 ): string | null {
+  if (req.actorEmail && (name === "email" || name === "actor_email")) return req.actorEmail;
   const value = req.query[name];
   if (value === undefined) {
     res.status(422).json({
@@ -298,7 +299,7 @@ export function createOrganizationsController(
       await withDatabaseError(next, async () => {
         const result = await organizationsModel.create(
           pool,
-          parsed.data.email,
+          req.actorEmail ?? parsed.data.email,
           parsed.data.organization_name,
         );
         res.status(201).json(organizationSummary(result.rows[0]!));
@@ -403,7 +404,7 @@ export function createOrganizationsController(
         const result = await organizationsModel.rename(
           pool,
           id,
-          parsed.data.actor_email,
+          req.actorEmail ?? parsed.data.actor_email,
           name,
         );
         if (!result.rows[0]) {
@@ -428,7 +429,7 @@ export function createOrganizationsController(
         const result = await organizationsModel.transferOwnership(
           pool,
           id,
-          parsed.data.actor_email,
+          req.actorEmail ?? parsed.data.actor_email,
           parsed.data.target_email,
         );
         if (!result.rows[0]?.transferred) {
@@ -497,7 +498,7 @@ export function createOrganizationsController(
         const result = await organizationsModel.respondToInvitation(
           pool,
           id,
-          parsed.data.email,
+          req.actorEmail ?? parsed.data.email,
           parsed.data.accept,
         );
         const row = result.rows[0];
@@ -567,7 +568,7 @@ export function createOrganizationsController(
         const result = await organizationsModel.inviteMember(
           pool,
           id,
-          parsed.data.actor_email,
+          req.actorEmail ?? parsed.data.actor_email,
           parsed.data.email,
           parsed.data.role,
         );
@@ -635,7 +636,7 @@ export function createOrganizationsController(
         const result = await organizationsModel.changeMemberRole(
           pool,
           id,
-          parsed.data.actor_email,
+          req.actorEmail ?? parsed.data.actor_email,
           requiredPathParam(req, "email").trim().toLowerCase(),
           parsed.data.role,
         );

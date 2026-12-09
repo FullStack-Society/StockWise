@@ -3,8 +3,10 @@ import * as model from "../models/auth.js";
 import {
   emailCheckSchema,
   forgotPasswordSchema,
+  googleCodeExchangeSchema,
   googleCredentialSchema,
   googleRegistrationSchema,
+  googleWebCodeExchangeSchema,
   loginSchema,
   registrationResendSchema,
   registrationSchema,
@@ -36,6 +38,7 @@ import {
   sendStockWiseEmail,
 } from "../services/email.js";
 import { HttpError } from "../middlewares/error-handler.js";
+import { issueMobileAccessToken } from "../services/mobile-token.js";
 import type { AccountRow, GoogleClaims, GoogleJwk } from "../types/auth.js";
 
 type Account = AccountRow;
@@ -175,12 +178,27 @@ async function createMfaChallenge(pool: Pool, email: string): Promise<string> {
   return token;
 }
 
-async function loginResponse(pool: Pool, account: Account) {
+async function loginResponse(
+  pool: Pool,
+  config: AppConfig,
+  req: Request,
+  account: Account,
+) {
   if (await mfaEnabled(pool, account.email)) {
     const challengeToken = await createMfaChallenge(pool, account.email);
     return loginResult(undefined, challengeToken);
   }
-  return loginResult(account);
+  const result = loginResult(account);
+  if (req.header("X-StockWise-Client") !== "mobile") return result;
+  return {
+    ...result,
+    access_token: await issueMobileAccessToken(
+      config.mobileTokenSecret,
+      account.email,
+    ),
+    token_type: "Bearer",
+    expires_in: 7 * 24 * 60 * 60,
+  };
 }
 
 async function queueLoginAlert(
@@ -250,9 +268,14 @@ async function googleJwks(): Promise<GoogleJwk[]> {
 async function verifiedGoogleClaims(
   credential: string,
   nonce: string,
+  clientIds: (string | undefined)[],
 ): Promise<GoogleClaims> {
-  const clientId = process.env.GOOGLE_CLIENT_ID?.trim();
-  if (!clientId) throw unavailable("Google sign-in is not configured.");
+  const acceptedClientIds = clientIds
+    .map((clientId) => clientId?.trim())
+    .filter((clientId): clientId is string => Boolean(clientId));
+  if (acceptedClientIds.length === 0) {
+    throw unavailable("Google sign-in is not configured.");
+  }
 
   try {
     const pieces = credential.split(".");
@@ -292,11 +315,14 @@ async function verifiedGoogleClaims(
 
     const now = Math.floor(Date.now() / 1000);
     const audiences = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
+    const acceptedAudience = acceptedClientIds.find((clientId) =>
+      audiences.includes(clientId),
+    );
     if (
       (claims.iss !== "accounts.google.com" &&
         claims.iss !== "https://accounts.google.com") ||
-      !audiences.includes(clientId) ||
-      (audiences.length > 1 && claims.azp !== clientId) ||
+      !acceptedAudience ||
+      (audiences.length > 1 && claims.azp !== acceptedAudience) ||
       typeof claims.exp !== "number" ||
       claims.exp <= now ||
       typeof claims.iat !== "number" ||
@@ -319,8 +345,12 @@ async function findGoogleAccount(
   pool: Pool,
   credential: string,
   nonce: string,
+  config: AppConfig,
 ): Promise<Account | undefined> {
-  const claims = await verifiedGoogleClaims(credential, nonce);
+  const claims = await verifiedGoogleClaims(credential, nonce, [
+    config.googleWebClientId,
+    config.googleDesktopClientId,
+  ]);
   try {
     const account = await anyAccount(pool, claims.email as string);
     if (account && !accountIsActive(account)) {
@@ -338,8 +368,12 @@ async function registerGoogleAccount(
   credential: string,
   nonce: string,
   password: string,
+  config: AppConfig,
 ): Promise<Account> {
-  const claims = await verifiedGoogleClaims(credential, nonce);
+  const claims = await verifiedGoogleClaims(credential, nonce, [
+    config.googleWebClientId,
+    config.googleDesktopClientId,
+  ]);
   const email = normalizedEmail(claims.email as string);
   const givenName =
     typeof claims.given_name === "string" ? claims.given_name.trim() : "";
@@ -489,6 +523,178 @@ export function createAuthController(
   config: AppConfig,
 ): Record<string, RequestHandler[]> {
   const handlers: Record<string, RequestHandler[]> = {};
+
+  handlers["GET /google/desktop-client"] = [
+    (_req, res) => {
+      res.setHeader("Cache-Control", "public, max-age=300");
+      res.json({
+        client_id: config.googleDesktopClientId?.trim() ?? "",
+        token_exchange_configured: Boolean(
+          config.googleDesktopClientId?.trim()
+          && config.googleDesktopClientSecret?.trim(),
+        ),
+      });
+    },
+  ];
+
+  handlers["GET /google/web-client"] = [
+    (_req, res) => {
+      res.setHeader("Cache-Control", "public, max-age=300");
+      res.json({
+        client_id: config.googleWebClientId?.trim() ?? "",
+        redirect_uri:
+          config.googleWebRedirectUri?.trim()
+          ?? `${config.clientUrl}/api/auth/google/callback`,
+        token_exchange_configured: Boolean(
+          config.googleWebClientId?.trim()
+          && config.googleWebClientSecret?.trim(),
+        ),
+      });
+    },
+  ];
+
+  handlers["POST /google/web-exchange"] = [
+    async (req, res) => {
+      const request = googleWebCodeExchangeSchema.parse(req.body);
+      const clientId = config.googleWebClientId?.trim();
+      const clientSecret = config.googleWebClientSecret?.trim();
+      if (!clientId || !clientSecret) {
+        throw unavailable(
+          "Google Web OAuth is missing GOOGLE_WEB_CLIENT_ID or GOOGLE_WEB_CLIENT_SECRET in the API environment.",
+        );
+      }
+
+      await enforceRateLimit(pool, req, "google-web-code-exchange", 20, 15 * 60);
+      let response: globalThis.Response;
+      try {
+        response = await fetch("https://oauth2.googleapis.com/token", {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({
+            code: request.code,
+            client_id: clientId,
+            client_secret: clientSecret,
+            grant_type: "authorization_code",
+            redirect_uri:
+              config.googleWebRedirectUri?.trim()
+              ?? `${config.clientUrl}/api/auth/google/callback`,
+          }),
+          signal: AbortSignal.timeout(10_000),
+        });
+      } catch (error) {
+        if (error instanceof Error && error.name === "TimeoutError") {
+          throw unavailable("Google's token service timed out. Try again.");
+        }
+        if (error instanceof TypeError) {
+          throw unavailable("Unable to reach Google's token service. Try again.");
+        }
+        throw error;
+      }
+
+      let tokenResponse: {
+        error?: unknown;
+        id_token?: unknown;
+      };
+      try {
+        tokenResponse = (await response.json()) as typeof tokenResponse;
+      } catch {
+        throw unavailable("Google returned an invalid token response.");
+      }
+
+      if (!response.ok) {
+        if (
+          tokenResponse.error === "invalid_client" ||
+          tokenResponse.error === "unauthorized_client"
+        ) {
+          throw unavailable(
+            "Google rejected the Web OAuth client. Verify its client ID and secret in the API environment.",
+          );
+        }
+        throw new HttpError(
+          401,
+          tokenResponse.error === "invalid_grant"
+            ? "Google rejected the authorization code. Start Google sign-in again."
+            : "Google could not exchange the authorization code. Start Google sign-in again.",
+        );
+      }
+
+      if (typeof tokenResponse.id_token !== "string") {
+        throw unavailable("Google did not return an ID token.");
+      }
+      res.json({ id_token: tokenResponse.id_token });
+    },
+  ];
+
+  handlers["POST /google/exchange"] = [
+    async (req, res) => {
+      const request = googleCodeExchangeSchema.parse(req.body);
+      const clientId = config.googleDesktopClientId?.trim();
+      const clientSecret = config.googleDesktopClientSecret?.trim();
+      if (!clientId || !clientSecret) {
+        throw unavailable(
+          "Google Desktop OAuth is missing GOOGLE_DESKTOP_CLIENT_ID or GOOGLE_DESKTOP_CLIENT_SECRET in the API environment.",
+        );
+      }
+
+      await enforceRateLimit(pool, req, "google-code-exchange", 20, 15 * 60);
+      let response: globalThis.Response;
+      try {
+        response = await fetch("https://oauth2.googleapis.com/token", {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({
+            code: request.code,
+            client_id: clientId,
+            client_secret: clientSecret,
+            code_verifier: request.code_verifier,
+            grant_type: "authorization_code",
+            redirect_uri: request.redirect_uri,
+          }),
+          signal: AbortSignal.timeout(10_000),
+        });
+      } catch (error) {
+        if (error instanceof Error && error.name === "TimeoutError") {
+          throw unavailable("Google's token service timed out. Try again.");
+        }
+        if (error instanceof TypeError) {
+          throw unavailable("Unable to reach Google's token service. Try again.");
+        }
+        throw error;
+      }
+
+      let tokenResponse: {
+        error?: unknown;
+        id_token?: unknown;
+      };
+      try {
+        tokenResponse = (await response.json()) as typeof tokenResponse;
+      } catch {
+        throw unavailable("Google returned an invalid token response.");
+      }
+
+      if (!response.ok) {
+        if (
+          tokenResponse.error === "invalid_client" ||
+          tokenResponse.error === "unauthorized_client"
+        ) {
+          throw unavailable(
+            "Google rejected the Desktop OAuth client. Verify its client ID and secret in the API environment.",
+          );
+        }
+        throw new HttpError(
+          401,
+          tokenResponse.error === "invalid_grant"
+            ? "Google rejected the authorization code. Start Google sign-in again."
+            : "Google could not exchange the authorization code. Start Google sign-in again.",
+        );
+      }
+
+      if (typeof tokenResponse.id_token !== "string") {
+        throw unavailable("Google did not return an ID token.");
+      }
+      res.json({ id_token: tokenResponse.id_token });
+    },
+  ];
 
   handlers["POST /register"] = [
     async (req, res) => {
@@ -664,7 +870,7 @@ export function createAuthController(
             "An account with this email already exists. Sign in instead.",
           );
         }
-        res.json(await loginResponse(pool, outcome.account));
+        res.json(await loginResponse(pool, config, req, outcome.account));
       } catch (error) {
         if (error instanceof HttpError) throw error;
         if ((error as { code?: string }).code === "23505") {
@@ -695,7 +901,7 @@ export function createAuthController(
         if (!user || user.is_deleted || !passwordValid) {
           throw new HttpError(401, "Invalid email or password.");
         }
-        const response = await loginResponse(pool, user);
+        const response = await loginResponse(pool, config, req, user);
         if (response.user) {
           await queueLoginAlert(pool, user.email, request.device_id);
         }
@@ -731,7 +937,19 @@ export function createAuthController(
         );
       }
       await queueLoginAlert(pool, account.email, request.device_id);
-      res.json(loginResult(account));
+      const result = loginResult(account);
+      const response = req.header("X-StockWise-Client") === "mobile"
+        ? {
+            ...result,
+            access_token: await issueMobileAccessToken(
+      config.mobileTokenSecret,
+      account.email,
+    ),
+            token_type: "Bearer",
+            expires_in: 7 * 24 * 60 * 60,
+          }
+        : result;
+      res.json(response);
     },
   ];
 
@@ -745,6 +963,7 @@ export function createAuthController(
           pool,
           request.credential,
           request.nonce,
+          config,
         );
         // The registration button still authenticates against the same Google
         // identity lookup. Existing email accounts should sign in directly;
@@ -763,7 +982,7 @@ export function createAuthController(
         if (error instanceof HttpError) throw error;
         throw unavailable("Unable to sign in with Google right now.");
       }
-      const response = await loginResponse(pool, account);
+      const response = await loginResponse(pool, config, req, account);
       if (response.user) {
         await queueLoginAlert(pool, account.email, request.device_id);
       }
@@ -782,13 +1001,14 @@ export function createAuthController(
           request.credential,
           request.nonce,
           request.password,
+          config,
         );
         await markGoogleConnected(pool, account.email);
       } catch (error) {
         if (error instanceof HttpError) throw error;
         throw unavailable("Unable to complete Google registration right now.");
       }
-      const response = await loginResponse(pool, account);
+      const response = await loginResponse(pool, config, req, account);
       if (response.user) {
         await queueLoginAlert(pool, account.email, request.device_id);
       }

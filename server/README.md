@@ -7,11 +7,11 @@ directory and are not applied automatically by the API.
 
 ## Setup
 
-1. Copy `.env.example` to `.env` and set `DATABASE_URL` and a random
-   `INTERNAL_API_KEY` of at least 32 characters. Keep these values private.
+1. Copy `.env.example` to `.env` and set `DATABASE_URL`, a random
+   `INTERNAL_API_KEY` and `MOBILE_TOKEN_SECRET`, each at least 32 characters. Keep them private and use different values. `MOBILE_TOKEN_SECRET` must also differ from the web client `SESSION_SECRET`.
    Set `OWNER_EMAIL` and `OWNER_PASSWORD` when the database has no owner yet.
 2. Install dependencies from this directory with `npm ci`.
-3. Run `npm run dev` to start the Node API on port 8001.
+3. Run `npm run dev` to start the Node API on port 8000.
 
 Use `npm test`, `npm run typecheck`, and `npm run build` for local checks.
 The API uses the existing PostgreSQL schema and database routines; do not

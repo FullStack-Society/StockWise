@@ -14,6 +14,7 @@ const config: AppConfig = {
   clientUrl: "http://localhost:3000",
   databaseUrl: "postgresql://unused",
   internalApiKey: "a".repeat(32),
+  mobileTokenSecret: "b".repeat(32),
   smtpHost: "smtp.example.com",
   smtpPort: 587,
   ownerName: "Test Owner",

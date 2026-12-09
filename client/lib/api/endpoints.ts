@@ -7,6 +7,8 @@ export const ENDPOINTS = {
     resendRegistrationCode: "/api/auth/register/resend",
     google: "/api/auth/google",
     googleRegister: "/api/auth/google/register",
+    googleWebClient: "/api/auth/google/web-client",
+    googleWebExchange: "/api/auth/google/web-exchange",
     forgotPassword: "/api/auth/forgot-password",
     resetPassword: "/api/auth/reset-password",
     verifyTwoFactor: "/api/auth/verify-2fa",

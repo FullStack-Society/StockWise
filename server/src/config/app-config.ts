@@ -4,11 +4,16 @@ import { z } from "zod";
 const configSchema = z.object({
   APP_NAME: z.string().default("StockWise API"),
   APP_ENV: z.string().default("development"),
-  APP_PORT: z.coerce.number().int().min(1).max(65535).default(8001),
+  APP_PORT: z.coerce.number().int().min(1).max(65535).default(8000),
   CLIENT_URL: z.string().url().default("http://localhost:3000"),
   DATABASE_URL: z.string().min(1),
   INTERNAL_API_KEY: z.string().min(32),
-  GOOGLE_CLIENT_ID: z.string().optional(),
+  MOBILE_TOKEN_SECRET: z.string().min(32),
+  GOOGLE_WEB_CLIENT_ID: z.string().optional(),
+  GOOGLE_WEB_CLIENT_SECRET: z.string().optional(),
+  GOOGLE_WEB_REDIRECT_URI: z.string().url().optional(),
+  GOOGLE_DESKTOP_CLIENT_ID: z.string().optional(),
+  GOOGLE_DESKTOP_CLIENT_SECRET: z.string().optional(),
   SMTP_HOST: z.string().default("smtp.gmail.com"),
   SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
   SMTP_USERNAME: z.string().optional(),
@@ -26,7 +31,12 @@ export type AppConfig = {
   clientUrl: string;
   databaseUrl: string;
   internalApiKey: string;
-  googleClientId?: string;
+  mobileTokenSecret: string;
+  googleWebClientId?: string;
+  googleWebClientSecret?: string;
+  googleWebRedirectUri?: string;
+  googleDesktopClientId?: string;
+  googleDesktopClientSecret?: string;
   smtpHost: string;
   smtpPort: number;
   smtpUsername?: string;
@@ -53,7 +63,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     clientUrl: parsed.data.CLIENT_URL.replace(/\/+$/, ""),
     databaseUrl: parsed.data.DATABASE_URL,
     internalApiKey: parsed.data.INTERNAL_API_KEY,
-    googleClientId: parsed.data.GOOGLE_CLIENT_ID,
+    mobileTokenSecret: parsed.data.MOBILE_TOKEN_SECRET,
+    googleWebClientId: parsed.data.GOOGLE_WEB_CLIENT_ID,
+    googleWebClientSecret: parsed.data.GOOGLE_WEB_CLIENT_SECRET,
+    googleWebRedirectUri: parsed.data.GOOGLE_WEB_REDIRECT_URI,
+    googleDesktopClientId: parsed.data.GOOGLE_DESKTOP_CLIENT_ID,
+    googleDesktopClientSecret: parsed.data.GOOGLE_DESKTOP_CLIENT_SECRET,
     smtpHost: parsed.data.SMTP_HOST,
     smtpPort: parsed.data.SMTP_PORT,
     smtpUsername: parsed.data.SMTP_USERNAME,
