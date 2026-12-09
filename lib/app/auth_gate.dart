@@ -144,11 +144,7 @@ class _AuthGateState extends State<AuthGate> {
 
   Future<void> _workspaceChanged() async {
     await _store.saveOrganizationId(-1);
-    if (mounted)
-      setState(() {
-        _organization = null;
-        _loading = true;
-      });
+    if (!mounted) return;
     await _loadOrganizations();
   }
 

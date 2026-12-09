@@ -299,7 +299,7 @@ class _UsersScreenState extends State<UsersScreen> {
   }
 
   Future<void> _deleteOrganization() async {
-    final confirmation = TextEditingController();
+    var confirmation = '';
     final phrase = 'DELETE ${widget.organizationName}';
     final ok = await showDialog<bool>(
       context: context,
@@ -311,7 +311,7 @@ class _UsersScreenState extends State<UsersScreen> {
             Text(
               'This permanently removes ${widget.organizationName} and its access. Type "$phrase" to confirm.',
             ),
-            TextField(controller: confirmation),
+            TextField(onChanged: (value) => confirmation = value),
           ],
         ),
         actions: [
@@ -321,13 +321,12 @@ class _UsersScreenState extends State<UsersScreen> {
           ),
           FilledButton(
             onPressed: () =>
-                Navigator.pop(context, confirmation.text == phrase),
+                Navigator.pop(context, confirmation == phrase),
             child: const Text('Delete organization'),
           ),
         ],
       ),
     );
-    confirmation.dispose();
     if (ok != true || !mounted) return;
     try {
       await _api.deleteOrganization(

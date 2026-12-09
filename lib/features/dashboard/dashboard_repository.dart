@@ -6,6 +6,7 @@ class DashboardData {
     required this.lowStockCount,
     required this.criticalCount,
     required this.openOrdersCount,
+    required this.stockAlertProducts,
     required this.recentProducts,
     required this.flowDays,
   });
@@ -13,6 +14,7 @@ class DashboardData {
   final int lowStockCount;
   final int criticalCount;
   final int openOrdersCount;
+  final List<Map<String, dynamic>> stockAlertProducts;
   final List<Map<String, dynamic>> recentProducts;
   final List<Map<String, dynamic>> flowDays;
 }
@@ -61,6 +63,11 @@ class DashboardRepository {
       final reorderPoint = _int(row['reorder_point']);
       return quantity > 0 && quantity <= reorderPoint;
     }).length;
+    final stockAlertProducts = products.where((row) {
+      final quantity = _int(row['quantity']);
+      final reorderPoint = _int(row['reorder_point']);
+      return quantity <= 0 || quantity <= reorderPoint;
+    }).toList();
     final openOrders = orders.where((order) {
       final status = (order['status'] ?? order['order_status'] ?? '')
           .toString()
@@ -74,6 +81,7 @@ class DashboardRepository {
       lowStockCount: lowStock,
       criticalCount: critical,
       openOrdersCount: openOrders,
+      stockAlertProducts: stockAlertProducts,
       recentProducts: _mapRows(flow['recent_products']).take(5).toList(),
       flowDays: _mapRows(flow['days']),
     );

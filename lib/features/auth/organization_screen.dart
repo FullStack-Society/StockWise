@@ -5,6 +5,7 @@ import '../../core/network/api_client.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/brand_mark.dart';
 import 'auth_service.dart';
+import '../settings/settings_screen.dart';
 
 class OrganizationScreen extends StatefulWidget {
   const OrganizationScreen({
@@ -64,6 +65,20 @@ class _OrganizationScreenState extends State<OrganizationScreen> {
         });
       }
     }
+  }
+
+  void _openAccountSettings() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => SettingsScreen(
+          token: widget.token,
+          onAccountDeleted: () {
+            Navigator.of(context).pop();
+            widget.onSignOut();
+          },
+        ),
+      ),
+    );
   }
 
   @override
@@ -155,6 +170,12 @@ class _OrganizationScreenState extends State<OrganizationScreen> {
                     ),
                   ),
                 const SizedBox(height: 14),
+                if (widget.organizations.isEmpty)
+                  OutlinedButton.icon(
+                    onPressed: _busy ? null : _openAccountSettings,
+                    icon: const Icon(Icons.settings_outlined),
+                    label: const Text('Account settings'),
+                  ),
                 TextButton(
                   onPressed: widget.onSignOut,
                   child: const Text('Sign out'),

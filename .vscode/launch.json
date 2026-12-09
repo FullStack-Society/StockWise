@@ -5,7 +5,8 @@
       "name": "StockWise on phone",
       "type": "dart",
       "request": "launch",
-      "toolArgs": ["--dart-define=STOCKWISE_API_URL=http://10.1.0.81:8000"]
+      "preLaunchTask": "StockWise: forward API to phone",
+      "toolArgs": ["--dart-define=STOCKWISE_API_URL=http://127.0.0.1:8000"]
     }
   ]
 }

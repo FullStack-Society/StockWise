@@ -489,6 +489,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
           token: widget.token,
           initialSection: _settingsSection,
           onAccountDeleted: widget.onSignOut,
+          onManageOrganization: widget.organization.role == 'owner'
+              ? () => _select(5)
+              : null,
         );
       default:
         return const SizedBox.shrink();
@@ -496,10 +499,6 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   }
 
   void _onDestinationSelected(int index) {
-    if (index == 3) {
-      _scaffoldKey.currentState?.openDrawer();
-      return;
-    }
     _select(index);
   }
 
@@ -771,7 +770,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final compact = MediaQuery.sizeOf(context).width < 380;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final compact = screenWidth < 380;
+    final compactHeader = screenWidth < 440;
     return Listener(
       onPointerDown: (_) => _resetIdleTimer(),
       onPointerMove: (_) => _resetIdleTimer(),
@@ -782,11 +783,13 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
           title: Row(
             children: [
               const BrandMark(compact: true),
-              const SizedBox(width: 10),
-              const Text(
-                'StockWise',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-              ),
+              if (!compactHeader) ...[
+                const SizedBox(width: 10),
+                const Text(
+                  'StockWise',
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                ),
+              ],
             ],
           ),
           actions: [
@@ -945,7 +948,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
           selectedIndex: _selected < 3 ? _selected : 3,
           onDestinationSelected: _onDestinationSelected,
           destinations: [
-            for (final item in _items.take(3))
+            for (final item in _items.take(4))
               NavigationDestination(
                 icon: Icon(item.icon),
                 selectedIcon: Icon(item.icon, color: AppColors.accent),
@@ -953,7 +956,6 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                     ? 'Stock'
                     : item.label,
               ),
-            const NavigationDestination(icon: Icon(Icons.menu), label: 'More'),
           ],
         ),
       ),

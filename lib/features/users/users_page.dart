@@ -405,7 +405,7 @@ class _UsersPageState extends State<UsersPage> {
       physics: const NeverScrollableScrollPhysics(),
       mainAxisSpacing: 8,
       crossAxisSpacing: 8,
-      childAspectRatio: 2.55,
+      childAspectRatio: 2.0,
       children: [
         _UserMetric(
           label: 'Total users',

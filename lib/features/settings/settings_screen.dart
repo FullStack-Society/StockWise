@@ -19,9 +19,11 @@ class SettingsScreen extends StatefulWidget {
     required this.token,
     required this.onAccountDeleted,
     this.initialSection,
+    this.onManageOrganization,
   });
   final String token;
   final VoidCallback onAccountDeleted;
+  final VoidCallback? onManageOrganization;
   final String? initialSection;
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -99,9 +101,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
         listen: false,
       )?.update(stockAlertsEnabled: enabled);
     } on PlatformException catch (error) {
-      if (mounted) _message('Could not read stock alert preference: ${error.message}', error: true);
+      if (mounted) {
+        _message(
+          'Could not read stock alert preference: ${error.message}',
+          error: true,
+        );
+      }
     } on MissingPluginException catch (error) {
-      if (mounted) _message('Stock alert preferences are not available: $error', error: true);
+      if (mounted) {
+        _message(
+          'Stock alert preferences are not available: $error',
+          error: true,
+        );
+      }
     }
   }
 
@@ -194,21 +206,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _currentPassword.clear();
       _newPassword.clear();
       _confirmPassword.clear();
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Password changed.'),
             backgroundColor: AppColors.success,
           ),
         );
+      }
     } on ApiException catch (error) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(error.message),
             backgroundColor: AppColors.danger,
           ),
         );
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -319,8 +333,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     } on ApiException catch (error) {
       if (mounted) _message(error.message, error: true);
     } on PlatformException catch (error) {
-      if (mounted)
+      if (mounted) {
         _message('Could not select the image: ${error.message}', error: true);
+      }
     } finally {
       if (mounted) setState(() => _uploadingAvatar = false);
     }
@@ -450,7 +465,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       builder: (context) => AlertDialog(
         title: const Text('Delete your StockWise account?'),
         content: const Text(
-          'This deactivates your account and removes your access. This action cannot be undone from the mobile app.',
+          'This deactivates your account and removes your access. Transfer ownership or delete any organizations you own first. This action cannot be undone from the mobile app.',
         ),
         actions: [
           TextButton(
@@ -476,6 +491,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) => SettingsPage(
     initialSection: widget.initialSection,
+    onManageOrganization: widget.onManageOrganization,
     settings: _settings,
     nameController: _name,
     reorderPointController: _reorderPoint,

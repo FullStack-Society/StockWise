@@ -60,10 +60,23 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
     try {
       await _googleSignIn.initialize(
         clientId: googleIosClientId.isEmpty ? null : googleIosClientId,
-        serverClientId: googleServerClientId,
+        serverClientId: googleServerClientId.isEmpty
+            ? null
+            : googleServerClientId,
         nonce: _googleNonce,
       );
-      if (mounted) setState(() => _googleReady = true);
+      if (mounted) {
+        setState(() {
+          _googleReady =
+              googleServerClientId.isNotEmpty &&
+              (Theme.of(context).platform != TargetPlatform.iOS ||
+                  googleIosClientId.isNotEmpty);
+          if (!_googleReady) {
+            _error =
+                'Google sign-up is not configured for this device. Check the mobile OAuth client IDs.';
+          }
+        });
+      }
     } catch (_) {
       if (mounted)
         setState(
@@ -95,7 +108,11 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
           _busy = false;
         });
       } else {
-        await widget.onSignedIn(result);
+        setState(() {
+          _error =
+              'A StockWise account already uses this Gmail. Sign in instead.';
+          _busy = false;
+        });
       }
     } catch (e) {
       if (mounted)
@@ -403,7 +420,9 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                     child: Text(
                       _busy
                           ? 'Please wait…'
-                          : (_verification || _googleCredential != null)
+                          : _googleCredential != null
+                          ? 'Create StockWise account'
+                          : _verification
                           ? 'Verify Gmail and create account'
                           : 'Create account',
                     ),
@@ -429,41 +448,43 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                             },
                       child: const Text('Resend verification code'),
                     ),
-                  const SizedBox(height: 14),
-                  const Row(
-                    children: [
-                      Expanded(child: Divider(color: Colors.white70)),
-                      Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 10),
-                        child: Text(
-                          'or',
-                          style: TextStyle(color: Colors.white70, fontSize: 12),
+                  if (_googleCredential == null) ...[
+                    const SizedBox(height: 14),
+                    const Row(
+                      children: [
+                        Expanded(child: Divider(color: Colors.white70)),
+                        Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 10),
+                          child: Text(
+                            'or',
+                            style: TextStyle(color: Colors.white70, fontSize: 12),
+                          ),
+                        ),
+                        Expanded(child: Divider(color: Colors.white70)),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                      onPressed: _busy || !_googleReady
+                          ? null
+                          : _signUpWithGoogle,
+                      icon: const Text(
+                        'G',
+                        style: TextStyle(
+                          color: Color(0xFF4285F4),
+                          fontWeight: FontWeight.bold,
+                          fontSize: 18,
                         ),
                       ),
-                      Expanded(child: Divider(color: Colors.white70)),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  OutlinedButton.icon(
-                    onPressed: _busy || !_googleReady
-                        ? null
-                        : _signUpWithGoogle,
-                    icon: const Text(
-                      'G',
-                      style: TextStyle(
-                        color: Color(0xFF4285F4),
-                        fontWeight: FontWeight.bold,
-                        fontSize: 18,
+                      label: const Text('Sign up with Google'),
+                      style: OutlinedButton.styleFrom(
+                        backgroundColor: const Color(0xFFF5F5F5),
+                        foregroundColor: const Color(0xFF202124),
+                        minimumSize: const Size.fromHeight(40),
+                        shape: const RoundedRectangleBorder(),
                       ),
                     ),
-                    label: const Text('Sign up with Google'),
-                    style: OutlinedButton.styleFrom(
-                      backgroundColor: const Color(0xFFF5F5F5),
-                      foregroundColor: const Color(0xFF202124),
-                      minimumSize: const Size.fromHeight(40),
-                      shape: const RoundedRectangleBorder(),
-                    ),
-                  ),
+                  ],
                   const SizedBox(height: 8),
                   Center(
                     child: TextButton(

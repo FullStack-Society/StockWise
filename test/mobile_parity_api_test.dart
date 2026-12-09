@@ -37,7 +37,32 @@ void main() {
   test('dashboard stock flow uses the selected date range', () async {
     final mockClient = MockClient((request) async {
       if (request.url.path == '/api/inventory/') {
-        return http.Response('[]', 200);
+        return http.Response(
+          jsonEncode([
+            {
+              'product_id': 1,
+              'product_name': 'Coffee',
+              'sku': 'COF-1',
+              'quantity': 2,
+              'reorder_point': 5,
+            },
+            {
+              'product_id': 2,
+              'product_name': 'Tea',
+              'sku': 'TEA-1',
+              'quantity': 20,
+              'reorder_point': 5,
+            },
+            {
+              'product_id': 3,
+              'product_name': 'Rice',
+              'sku': 'RIC-1',
+              'quantity': 0,
+              'reorder_point': 5,
+            },
+          ]),
+          200,
+        );
       }
       if (request.url.path == '/api/orders/') {
         return http.Response('[]', 200);
@@ -48,8 +73,14 @@ void main() {
       return http.Response('{"days":[],"recent_products":[]}', 200);
     });
 
-    await DashboardRepository(ApiClient(client: mockClient))
+    final dashboard = await DashboardRepository(ApiClient(client: mockClient))
         .load(token: 'session-token', organizationId: 7, days: 30);
+    expect(dashboard.lowStockCount, 1);
+    expect(dashboard.criticalCount, 1);
+    expect(
+      dashboard.stockAlertProducts.map((product) => product['product_id']),
+      [1, 3],
+    );
     mockClient.close();
   });
 

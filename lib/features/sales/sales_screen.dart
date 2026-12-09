@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/network/api_client.dart';
@@ -107,31 +110,117 @@ class _SalesScreenState extends State<SalesScreen> {
       try {
         final value = await showDialog<String>(
           context: context,
-          builder: (context) => AlertDialog(
-            title: const Text('Merchant payment QR'),
-            content: TextField(
-              controller: controller,
-              minLines: 3,
-              maxLines: 7,
-              decoration: const InputDecoration(
-                labelText: 'Image data URL',
-                hintText: 'data:image/png;base64,...',
+          builder: (dialogContext) => StatefulBuilder(
+            builder: (context, setDialogState) => AlertDialog(
+              title: const Text('Merchant payment QR'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      FilePickerResult? result;
+                      try {
+                        result = await FilePicker.platform.pickFiles(
+                          type: FileType.custom,
+                          allowedExtensions: const [
+                            'jpg',
+                            'jpeg',
+                            'png',
+                            'webp',
+                          ],
+                          withData: true,
+                        );
+                      } catch (error) {
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text('Could not open gallery: $error'),
+                            ),
+                          );
+                        }
+                        return;
+                      }
+                      if (!context.mounted || result == null) return;
+                      final file = result.files.single;
+                      final bytes = file.bytes;
+                      if (bytes == null) {
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Could not read the selected image.'),
+                            ),
+                          );
+                        }
+                        return;
+                      }
+                      if (bytes.length > 1_500_000) {
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Choose an image smaller than 1.5 MB.',
+                              ),
+                            ),
+                          );
+                        }
+                        return;
+                      }
+                      final extension = file.extension?.toLowerCase();
+                      final mimeType = switch (extension) {
+                        'jpg' || 'jpeg' => 'image/jpeg',
+                        'png' => 'image/png',
+                        'webp' => 'image/webp',
+                        _ => null,
+                      };
+                      if (mimeType == null) {
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Choose a JPEG, PNG, or WebP image.',
+                              ),
+                            ),
+                          );
+                        }
+                        return;
+                      }
+                      setDialogState(() {
+                        controller.text =
+                            'data:$mimeType;base64,${base64Encode(bytes)}';
+                      });
+                    },
+                    icon: const Icon(Icons.photo_library_outlined),
+                    label: const Text('Choose from gallery'),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: controller,
+                    minLines: 3,
+                    maxLines: 7,
+                    decoration: const InputDecoration(
+                      labelText: 'Image data URL',
+                      hintText: 'data:image/png;base64,...',
+                    ),
+                  ),
+                ],
               ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text('Cancel'),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext, ''),
+                  child: const Text('Remove QR'),
+                ),
+                FilledButton(
+                  onPressed: () =>
+                      Navigator.pop(dialogContext, controller.text.trim()),
+                  child: const Text('Save QR'),
+                ),
+              ],
             ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Cancel'),
-              ),
-              TextButton(
-                onPressed: () => Navigator.pop(context, ''),
-                child: const Text('Remove QR'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(context, controller.text.trim()),
-                child: const Text('Save QR'),
-              ),
-            ],
           ),
         );
         if (value == null || !mounted) return;

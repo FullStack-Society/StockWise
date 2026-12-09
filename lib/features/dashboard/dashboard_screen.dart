@@ -14,6 +14,7 @@ class DashboardScreen extends StatefulWidget {
     required this.onOpenInventory,
     required this.onOpenOrders,
     required this.onUnauthorized,
+    this.repository,
   });
 
   final String token;
@@ -22,6 +23,7 @@ class DashboardScreen extends StatefulWidget {
   final VoidCallback onOpenInventory;
   final VoidCallback onOpenOrders;
   final VoidCallback onUnauthorized;
+  final DashboardRepository? repository;
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
@@ -29,7 +31,8 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen> {
   late Future<DashboardData> _data;
-  final _repository = DashboardRepository(ApiClient());
+  late final _repository =
+      widget.repository ?? DashboardRepository(ApiClient());
   int _days = 7;
 
   @override
@@ -52,6 +55,65 @@ class _DashboardScreenState extends State<DashboardScreen> {
     organizationId: widget.organizationId,
     days: _days,
   );
+
+  void _showStockAlerts(List<Map<String, dynamic>> products) {
+    if (products.isEmpty) return;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: SizedBox(
+          height: MediaQuery.sizeOf(sheetContext).height * .65,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                child: Text(
+                  'Stock alerts (${products.length})',
+                  style: Theme.of(sheetContext).textTheme.titleLarge,
+                ),
+              ),
+              Expanded(
+                child: ListView.separated(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  itemCount: products.length,
+                  separatorBuilder: (_, _) => const Divider(height: 1),
+                  itemBuilder: (context, index) {
+                    final product = products[index];
+                    final quantity = _number(product['quantity']);
+                    final reorderPoint = _number(product['reorder_point']);
+                    return ListTile(
+                      leading: Icon(
+                        quantity <= 0
+                            ? Icons.error_outline
+                            : Icons.warning_amber_outlined,
+                        color: AppColors.danger,
+                      ),
+                      title: Text(
+                        product['product_name']?.toString() ?? 'Product',
+                      ),
+                      subtitle: Text(
+                        '${product['sku'] ?? 'No SKU'} · $quantity in stock · reorder point $reorderPoint',
+                      ),
+                      trailing: Text(
+                        quantity <= 0 ? 'Critical' : 'Low stock',
+                        style: const TextStyle(
+                          color: AppColors.danger,
+                          fontSize: 11,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => FutureBuilder<DashboardData>(
@@ -154,7 +216,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             value: data.criticalCount,
                             note: 'Items with no stock',
                             icon: Icons.error_outline,
-                            width: width,
+                            width: columns == 2 ? constraints.maxWidth : width,
                             danger: true,
                             onTap: widget.onOpenInventory,
                           ),
@@ -178,7 +240,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   ),
                   const SizedBox(height: 14),
                   _LowStockCard(
-                    count: data.lowStockCount + data.criticalCount,
+                    products: data.stockAlertProducts,
+                    onShowProducts: () =>
+                        _showStockAlerts(data.stockAlertProducts),
                     openOrders: data.openOrdersCount,
                     onOpenOrders: widget.onOpenOrders,
                   ),
@@ -452,13 +516,16 @@ class _RecentInventoryCard extends StatelessWidget {
 
 class _LowStockCard extends StatelessWidget {
   const _LowStockCard({
-    required this.count,
+    required this.products,
+    required this.onShowProducts,
     required this.openOrders,
     required this.onOpenOrders,
   });
-  final int count;
+  final List<Map<String, dynamic>> products;
+  final VoidCallback onShowProducts;
   final int openOrders;
   final VoidCallback onOpenOrders;
+
   @override
   Widget build(BuildContext context) => SectionCard(
     child: Column(
@@ -466,30 +533,34 @@ class _LowStockCard extends StatelessWidget {
       children: [
         const SectionHeading('Stock alerts'),
         const SizedBox(height: 12),
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: AppColors.danger.withValues(alpha: .08),
-            border: Border.all(color: AppColors.danger.withValues(alpha: .35)),
-          ),
-          child: Row(
-            children: [
-              const Icon(
-                Icons.warning_amber_outlined,
-                color: AppColors.danger,
-                size: 19,
+        InkWell(
+          onTap: products.isEmpty ? null : onShowProducts,
+          child: Ink(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppColors.danger.withValues(alpha: .08),
+              border: Border.all(
+                color: AppColors.danger.withValues(alpha: .35),
               ),
-              const SizedBox(width: 9),
-              Expanded(
-                child: Text(
-                  count == 0
-                      ? 'All products are above their reorder point.'
-                      : '$count products are at or below their reorder point.',
-                  style: const TextStyle(fontSize: 12),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.warning_amber_outlined,
+                  color: AppColors.danger,
+                  size: 19,
                 ),
-              ),
-              const Icon(Icons.chevron_right, color: AppColors.muted),
-            ],
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Text(
+                    _stockAlertSummary(products.length),
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ),
+                if (products.isNotEmpty)
+                  const Icon(Icons.chevron_right, color: AppColors.muted),
+              ],
+            ),
           ),
         ),
         const SizedBox(height: 12),
@@ -511,4 +582,10 @@ class _LowStockCard extends StatelessWidget {
       ],
     ),
   );
+}
+
+String _stockAlertSummary(int count) {
+  if (count == 0) return 'All products are above their reorder point.';
+  if (count == 1) return '1 product is at or below its reorder point.';
+  return '$count products are at or below their reorder points.';
 }

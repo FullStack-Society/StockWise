@@ -22,6 +22,24 @@ For a local API on the Android emulator, the default `http://10.0.2.2:8000`
 address reaches the host machine. The debug Android manifest permits cleartext
 HTTP for local development only. Use HTTPS for the Render deployment.
 
+For a physical Android device connected over USB, forward the API port through
+ADB and use the device's loopback address. This avoids exposing the local API
+through the computer's firewall:
+
+```powershell
+& "$env:LOCALAPPDATA\Android\sdk\platform-tools\adb.exe" reverse tcp:8000 tcp:8000
+flutter run --dart-define=STOCKWISE_API_URL=http://127.0.0.1:8000
+```
+
+When the `E:\StockWise_App` workspace is open in VS Code, press F5 and choose
+**StockWise Mobile (Phone)**. The workspace launch profile sets up the USB
+forwarding and launches `StockWise_mobile\lib\main.dart` automatically. If you
+open `StockWise_mobile` directly instead, its **StockWise on phone** launch
+profile does the same. For wireless debugging without ADB reverse, the phone
+must be able to reach the computer's Wi-Fi IPv4 address on port 8000; disabling
+the firewall alone may not be sufficient if the Wi-Fi network blocks devices
+from connecting to each other.
+
 ## Project structure
 
 - `lib/app`: app entry and authentication gate

@@ -46,6 +46,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
         widget.organizationId,
       );
       if (!mounted) return;
+      final preferences = AppPreferencesScope.of(context);
       await showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
@@ -65,7 +66,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                   ListTile(
                     title: Text('${row['product_name'] ?? 'Product'}'),
                     subtitle: Text(
-                      '${AppPreferencesScope.of(context).formatDate(row['occurred_at'] ?? row['created_at'])} · ${row['notes'] ?? ''}',
+                      '${preferences.formatDate(row['occurred_at'] ?? row['created_at'])} · ${row['notes'] ?? ''}',
                     ),
                     trailing: Text(
                       '${row['quantity_received'] ?? row['quantity'] ?? ''}',

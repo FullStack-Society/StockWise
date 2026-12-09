@@ -17,6 +17,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   final _confirmPassword = TextEditingController();
   bool _busy = false;
   bool _resetMode = false;
+  bool _passwordVisible = false;
+  bool _confirmPasswordVisible = false;
   String? _message;
   String? _error;
   @override
@@ -51,8 +53,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       if (mounted)
         setState(() {
           _busy = false;
-          _message =
-              'If an account matches that email, a reset link will be sent.';
+          _message = 'If an account matches that email, a reset link was sent. '
+              'Check your inbox and spam folder, then paste the full link here '
+              'to set a new password.';
         });
     } catch (e) {
       if (mounted)
@@ -112,6 +115,13 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           _error = error.message;
         });
       }
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = error.toString();
+        });
+      }
     }
   }
 
@@ -136,7 +146,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                 const SizedBox(height: 8),
                 Text(
                   _resetMode
-                      ? 'Paste the reset link from your email, then choose a new password.'
+                      ? 'The reset link works in both the desktop and mobile applications. Paste the full link or just its token here, then choose a new password.'
                       : 'Enter the email on your account and we’ll send a reset link.',
                 ),
                 const SizedBox(height: 24),
@@ -160,18 +170,45 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                   const SizedBox(height: 12),
                   TextField(
                     controller: _password,
-                    obscureText: true,
-                    decoration: const InputDecoration(
+                    obscureText: !_passwordVisible,
+                    decoration: InputDecoration(
                       labelText: 'New password',
                       helperText: '12–128 characters, including a capital and special character.',
+                      suffixIcon: IconButton(
+                        tooltip: _passwordVisible
+                            ? 'Hide password'
+                            : 'Show password',
+                        onPressed: () => setState(
+                          () => _passwordVisible = !_passwordVisible,
+                        ),
+                        icon: Icon(
+                          _passwordVisible
+                              ? Icons.visibility_off
+                              : Icons.visibility,
+                        ),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 12),
                   TextField(
                     controller: _confirmPassword,
-                    obscureText: true,
-                    decoration: const InputDecoration(
+                    obscureText: !_confirmPasswordVisible,
+                    decoration: InputDecoration(
                       labelText: 'Confirm new password',
+                      suffixIcon: IconButton(
+                        tooltip: _confirmPasswordVisible
+                            ? 'Hide password'
+                            : 'Show password',
+                        onPressed: () => setState(
+                          () => _confirmPasswordVisible =
+                              !_confirmPasswordVisible,
+                        ),
+                        icon: Icon(
+                          _confirmPasswordVisible
+                              ? Icons.visibility_off
+                              : Icons.visibility,
+                        ),
+                      ),
                     ),
                   ),
                 ],
