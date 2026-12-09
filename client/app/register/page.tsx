@@ -12,7 +12,7 @@ export default async function RegisterPage({
 }) {
   const session = await getSession();
   if (session)
-    redirect(session.organizationId ? ROUTES.dashboard : ROUTES.users);
+    redirect(session.organizationId ? ROUTES.dashboard : ROUTES.settings);
   const params = await searchParams;
 
   return (

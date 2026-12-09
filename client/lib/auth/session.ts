@@ -158,6 +158,6 @@ export async function requireSession() {
 
 export async function requireOrganizationSession() {
   const session = await requireSession();
-  if (!session.organizationId) redirect("/pages/users");
+  if (!session.organizationId) redirect("/pages/settings");
   return session;
 }

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { requireSession } from "@/lib/auth/session";
 import { normalizeRole, canViewUserList } from "@/lib/auth/roles";
 import {
@@ -8,7 +9,6 @@ import {
 import UsersBrowser from "@/components/features/users/UsersBrowser";
 import RolePermissions from "@/components/features/users/RolePermissions";
 import StaffOrganizationActions from "@/components/features/users/organizations/StaffOrganizationActions";
-import CreateOrganizationPanel from "@/components/features/users/organizations/CreateOrganizationPanel";
 import styles from "@/styles/users/UsersPage.module.css";
 
 export const instant = false;
@@ -23,20 +23,7 @@ export default async function UsersPage() {
     (organization) => organization.organization_id === session.organizationId,
   );
 
-  if (!session.organizationId || !activeOrganization) {
-    return (
-      <div className={`${styles.page} pageEnterUsers`}>
-        <div className="pageEnterBlock"><header>
-          <h1 className={styles.title}>No organization selected</h1>
-          <p className={styles.subtitle}>
-            Open the notification bell to accept an invitation, or ask an
-            organization owner to invite this StockWise account.
-          </p>
-        </header></div>
-        <div className="pageEnterBlock pageEnterDelay1"><CreateOrganizationPanel /></div>
-      </div>
-    );
-  }
+  if (!session.organizationId || !activeOrganization) redirect("/pages/settings");
 
   if (!canViewUserList(role)) {
     return (

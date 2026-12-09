@@ -20,7 +20,7 @@ export default async function SettingsPage() {
   const activeOrganization =
     organizations.find(
       (organization) => organization.organization_id === session.organizationId,
-    ) ?? organizations[0];
+    ) ?? null;
   const ownedOrganizations = organizations.filter(
     (organization) => organization.role === "owner",
   );

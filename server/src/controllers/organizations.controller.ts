@@ -151,6 +151,8 @@ function databaseError(error: unknown): Error {
         JSON.stringify({
           sqlstate: sqlState(error) ?? "unknown",
           constraint: typeof constraint === "string" ? constraint : "unknown",
+          database_message:
+            error instanceof Error ? error.message.slice(0, 500) : "unknown",
           error_type:
             error instanceof Error ? error.constructor.name : typeof error,
         }),
@@ -448,10 +450,28 @@ export function createOrganizationsController(
       if (actorEmail === null) return;
 
       await withDatabaseError(next, async () => {
+        const normalizedActorEmail = actorEmail.trim().toLowerCase();
+        const members = await organizationsModel.listMembers(
+          pool,
+          id,
+          normalizedActorEmail,
+        );
+        const otherActiveMembers = members.rows.filter(
+          (member) =>
+            String(member.status).toLowerCase() === "active" &&
+            String(member.email).trim().toLowerCase() !== normalizedActorEmail,
+        );
+        if (otherActiveMembers.length > 0) {
+          throw new HttpError(
+            409,
+            "Remove all other active members before deleting this organization. The owner must be the only active member.",
+          );
+        }
+
         const result = await organizationsModel.delete(
           pool,
           id,
-          actorEmail.trim().toLowerCase(),
+          normalizedActorEmail,
         );
         if (!result.rows[0]?.deleted) {
           throw new HttpError(404, "Organization not found.");

@@ -1,5 +1,6 @@
 import type { Pool, QueryResultRow } from "pg";
 import type { OrganizationId } from "../types/organizations.js";
+import * as transactionModel from "./transaction.js";
 
 export interface OrganizationDbRow extends QueryResultRow {}
 
@@ -69,11 +70,30 @@ export const organizationsModel = {
       "SELECT public.org_transfer_ownership($1, $2, $3) AS transferred",
       [id, actor, target],
     ),
-  delete: (pool: Pool, id: OrganizationId, email: string) =>
-    pool.query<{ deleted: boolean }>(
-      "SELECT public.org_delete_organization($1, $2) AS deleted",
-      [id, email],
-    ),
+  delete: async (pool: Pool, id: OrganizationId, email: string) => {
+    const client = await pool.connect();
+    try {
+      await transactionModel.begin(client);
+      await client.query(
+        `DELETE FROM public.sale_items AS sale_item
+         USING public.products AS product
+         WHERE sale_item.product_id = product.product_id
+           AND product.organization_id = $1`,
+        [id],
+      );
+      const result = await client.query<{ deleted: boolean }>(
+        "SELECT public.org_delete_organization($1, $2) AS deleted",
+        [id, email],
+      );
+      await transactionModel.commit(client);
+      return result;
+    } catch (error) {
+      await transactionModel.rollback(client).catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  },
   getPendingInvitations: (pool: Pool, email: string) =>
     pool.query<OrganizationDbRow>(
       "SELECT * FROM public.org_get_pending_invitations($1)",

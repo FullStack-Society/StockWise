@@ -165,7 +165,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.redirect(
       new URL(
-        activeOrganization ? ROUTES.dashboard : ROUTES.users,
+        activeOrganization ? ROUTES.dashboard : ROUTES.settings,
         request.url,
       ),
     );
@@ -175,6 +175,11 @@ export async function GET(request: NextRequest) {
         status: error.status,
         message: error.message,
       });
+      if (mode === "register" && error.status === 409) {
+        return NextResponse.redirect(
+          new URL("/login?accountExists=1", request.url),
+        );
+      }
     } else {
       console.error("Google sign-in callback failed.", error);
     }

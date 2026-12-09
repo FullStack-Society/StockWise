@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Trash2 } from "lucide-react";
 import buttons from "@/styles/inventory/InventoryHeader.module.css";
 import styles from "@/styles/inventory/InventoryActions.module.css";
@@ -9,6 +9,7 @@ export default function DestructiveConfirmationModal({
   title,
   description,
   confirmLabel = "Delete",
+  requiredText,
   error,
   isPending,
   onCancel,
@@ -17,6 +18,7 @@ export default function DestructiveConfirmationModal({
   title: string;
   description: string;
   confirmLabel?: string;
+  requiredText?: string;
   error?: string;
   isPending: boolean;
   onCancel: () => void;
@@ -24,6 +26,10 @@ export default function DestructiveConfirmationModal({
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  const [confirmation, setConfirmation] = useState("");
+  const confirmationRequired =
+    requiredText !== undefined &&
+    confirmation.trim().toLowerCase() !== requiredText.trim().toLowerCase();
 
   useEffect(() => {
     if (dialogRef.current && !dialogRef.current.open)
@@ -50,6 +56,18 @@ export default function DestructiveConfirmationModal({
           </div>
         </header>
         {error && <p role="alert" className={styles.modalError}>{error}</p>}
+        {requiredText !== undefined && (
+          <label className={styles.field}>
+            <span className={styles.label}>Type {requiredText} to confirm</span>
+            <input
+              className={styles.input}
+              value={confirmation}
+              onChange={(event) => setConfirmation(event.target.value)}
+              autoComplete="off"
+              autoFocus
+            />
+          </label>
+        )}
         <footer className={styles.confirmActions}>
           <button
             type="button"
@@ -62,7 +80,7 @@ export default function DestructiveConfirmationModal({
           <button
             type="button"
             onClick={onConfirm}
-            disabled={isPending}
+            disabled={isPending || confirmationRequired}
             className={styles.confirmDeleteButton}
           >
             <Trash2 size={14} aria-hidden />

@@ -8,7 +8,7 @@ import { NAV_ITEMS } from "@/app/navigation";
 import { logout } from "@/lib/auth/actions";
 import styles from "@/styles/layout/SideBar.module.css";
 
-export default function Sidebar() {
+export default function Sidebar({ organizationId }: { organizationId: number | null }) {
   const pathname = usePathname();
 
   return (
@@ -18,7 +18,7 @@ export default function Sidebar() {
       </div>
 
       <nav className={styles.nav} aria-label="Main">
-        {NAV_ITEMS.map(({ label, href, icon: Icon }) => {
+        {NAV_ITEMS.filter((item) => organizationId !== null || item.label === "Settings").map(({ label, href, icon: Icon }) => {
           const isActive = pathname === href || pathname.startsWith(`${href}/`);
           return (
             <Link

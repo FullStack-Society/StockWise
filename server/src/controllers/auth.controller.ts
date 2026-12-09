@@ -353,7 +353,7 @@ async function findGoogleAccount(
   ]);
   try {
     const account = await anyAccount(pool, claims.email as string);
-    if (account && !accountIsActive(account)) {
+    if (account && !accountIsActive(account) && !account.is_deleted) {
       throw new HttpError(401, "Google sign-in could not be verified.");
     }
     return account;
@@ -383,26 +383,29 @@ async function registerGoogleAccount(
   const name = (
     claimName || (typeof claims.name === "string" ? claims.name : email)
   ).slice(0, 160);
-  const passwordHash = await hashPassword(password);
-
   try {
     return await inTransaction(pool, async (client) => {
       const account = await authAccount(client, email);
       if (account) {
-        if (!accountIsActive(account)) {
+        if (!account.is_deleted) {
           throw new HttpError(
-            401,
-            "Google sign-in expired. Start again to create your account.",
+            409,
+            "An account with this email already exists. Sign in instead.",
           );
         }
-        await model.runSettingsUpdatePasswordQuery(client, [
-          email,
-          "users",
-          passwordHash,
-        ]);
-        return (await authAccount(client, email))!;
+
+        const passwordHash = await hashPassword(password);
+        const restored = await model.runAuthReactivateDeletedAccountQuery<Account>(
+          client,
+          [email, name, passwordHash],
+        );
+        if (!restored.rows[0]) {
+          throw new HttpError(409, "This account could not be restored. Start sign-up again.");
+        }
+        return restored.rows[0];
       }
 
+      const passwordHash = await hashPassword(password);
       const created = await model.runAuthCreateAccountQuery<Account>(client, [
         name,
         email,
@@ -413,24 +416,10 @@ async function registerGoogleAccount(
   } catch (error) {
     if (error instanceof HttpError) throw error;
     if ((error as { code?: string }).code === "23505") {
-      try {
-        const account = await authAccount(pool, email);
-        if (account && accountIsActive(account)) {
-          await model.runSettingsUpdatePasswordQuery3(pool, [
-            email,
-            "users",
-            passwordHash,
-          ]);
-          return (await authAccount(pool, email))!;
-        }
-        throw new HttpError(
-          409,
-          "An account with this email already exists. Sign in instead.",
-        );
-      } catch (conflictError) {
-        if (conflictError instanceof HttpError) throw conflictError;
-        throw unavailable("Unable to complete Google registration right now.");
-      }
+      throw new HttpError(
+        409,
+        "An account with this email already exists. Sign in instead.",
+      );
     }
     throw unavailable("Unable to complete Google registration right now.");
   }
@@ -514,6 +503,8 @@ function passwordResetEmail(config: AppConfig, email: string, token: string) {
     text:
       "We received a request to reset your StockWise password.\n\n" +
       `Use this link within 30 minutes: ${url}\n\n` +
+      "If the link does not open, enter this reset token in StockWise Desktop:\n" +
+      `${token}\n\n` +
       "If you did not request this, you can ignore this email.",
   });
 }
@@ -711,7 +702,8 @@ export function createAuthController(
       try {
         passwordHash = await hashPassword(request.password);
         await inTransaction(pool, async (client) => {
-          if (await anyAccount(client, email)) {
+          const account = await authAccount(client, email);
+          if (account && !account.is_deleted) {
             throw new HttpError(
               409,
               "An account with this email already exists. Sign in instead.",
@@ -746,6 +738,12 @@ export function createAuthController(
         });
       } catch (error) {
         if (error instanceof HttpError) throw error;
+        if ((error as { code?: string }).code === "23505") {
+          throw new HttpError(
+            409,
+            "An account with this email already exists. Sign in instead.",
+          );
+        }
         if (
           error instanceof Error &&
           error.message.includes("Email verification")
@@ -767,7 +765,8 @@ export function createAuthController(
       const request = emailCheckSchema.parse(req.body);
       await enforceRateLimit(pool, req, "register-check", 10, 15 * 60);
       try {
-        res.json({ exists: Boolean(await anyAccount(pool, request.email)) });
+        const account = await authAccount(pool, normalizedEmail(request.email));
+        res.json({ exists: Boolean(account && !account.is_deleted) });
       } catch {
         throw unavailable(
           "Unable to check this Gmail address right now. Please try again.",
@@ -851,11 +850,21 @@ export function createAuthController(
           const pending = result.rows[0];
           if (!pending || pending.result !== "verified")
             return { invalid: true as const };
-          if (await anyAccount(client, email)) return { exists: true as const };
-          const created = await model.runAuthCreateAccountQuery2<Account>(
-            client,
-            [pending.full_name, email, pending.password_hash],
-          );
+          const existing = await authAccount(client, email);
+          if (existing && !existing.is_deleted) return { exists: true as const };
+          if (existing?.is_deleted) {
+            const restored = await model.runAuthReactivateDeletedAccountQuery<Account>(
+              client,
+              [email, pending.full_name, pending.password_hash],
+            );
+            if (restored.rows[0]) return { account: restored.rows[0] };
+            return { exists: true as const };
+          }
+          const created = await model.runAuthCreateAccountQuery2<Account>(client, [
+            pending.full_name,
+            email,
+            pending.password_hash,
+          ]);
           return { account: created.rows[0]! };
         });
         if ("invalid" in outcome) {
@@ -965,9 +974,29 @@ export function createAuthController(
           request.nonce,
           config,
         );
-        // The registration button still authenticates against the same Google
-        // identity lookup. Existing email accounts should sign in directly;
-        // only identities with no StockWise account need the registration flow.
+        // Keep registration distinct from sign-in so an existing account gets
+        // an actionable conflict instead of silently authenticating here.
+        if (account && accountIsActive(account) && request.mode === "register") {
+          throw new HttpError(
+            409,
+            "A StockWise account already uses this Gmail. Sign in instead.",
+          );
+        }
+        if (account?.is_deleted && request.mode !== "register") {
+          throw new HttpError(
+            401,
+            "This StockWise account was deleted. Use Google sign-up to restore it.",
+          );
+        }
+        if (account?.is_deleted && request.mode === "register") {
+          res.json({
+            user: null,
+            two_factor_required: false,
+            challenge_token: null,
+            registration_required: true,
+          });
+          return;
+        }
         if (!account) {
           res.json({
             user: null,
@@ -1043,9 +1072,20 @@ export function createAuthController(
         );
       }
       if (resetToken) {
-        void passwordResetEmail(config, email, resetToken).catch(
-          () => undefined,
-        );
+        try {
+          const sent = await passwordResetEmail(config, email, resetToken);
+          if (!sent) {
+            throw new Error("SMTP did not accept the password reset email.");
+          }
+        } catch (error) {
+          console.error(
+            "Password reset email delivery failed:",
+            error instanceof Error ? error.message : "Unknown SMTP error",
+          );
+          throw unavailable(
+            "We could not send the reset email. Check the server SMTP configuration and try again.",
+          );
+        }
       }
       res.status(202).json({
         message: "If the account exists, a reset link will be emailed.",

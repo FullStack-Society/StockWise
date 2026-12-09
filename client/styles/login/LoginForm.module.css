@@ -26,8 +26,8 @@
   width: 100%;
   min-height: 42px;
   margin-top: 16px;
-  border: 1px solid var(--color-line-soft);
-  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid #dadce0;
+  background: #f3f4f6;
   color: #202124;
   font-size: 14px;
   font-weight: 600;
@@ -38,8 +38,8 @@
     transform 0.15s;
 }
 .googleButton:hover {
-  border-color: #d2d5da;
-  background: #fff;
+  border-color: #c6c9cc;
+  background: #ffffff;
   transform: translateY(-1px);
 }
 .googleButton:focus-visible {

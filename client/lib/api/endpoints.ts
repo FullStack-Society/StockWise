@@ -3,6 +3,7 @@ export const ENDPOINTS = {
   auth: {
     login: "/api/auth/login",
     register: "/api/auth/register",
+    checkRegistration: "/api/auth/register/check",
     verifyRegistration: "/api/auth/register/verify",
     resendRegistrationCode: "/api/auth/register/resend",
     google: "/api/auth/google",

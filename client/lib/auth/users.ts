@@ -73,6 +73,14 @@ export async function requestRegistrationCode(
   });
 }
 
+export async function registrationEmailExists(email: string) {
+  const response = await apiRequest<{ exists: boolean }>(
+    ENDPOINTS.auth.checkRegistration,
+    { method: "POST", body: { email } },
+  );
+  return response.exists;
+}
+
 export async function verifyRegistrationCode(email: string, code: string) {
   const response = await apiRequest<LoginResponse>(ENDPOINTS.auth.verifyRegistration, {
     method: "POST",

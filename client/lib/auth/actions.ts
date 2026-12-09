@@ -18,6 +18,7 @@ import {
 } from "./session";
 import {
   requestRegistrationCode,
+  registrationEmailExists,
   resendRegistrationCode as resendRegistrationCodeRequest,
   verifyCredentials,
   verifyRegistrationCode,
@@ -135,7 +136,7 @@ export async function completeGoogleRegistration(
       },
       false,
     );
-    redirect(organization ? ROUTES.dashboard : ROUTES.users);
+    redirect(organization ? ROUTES.dashboard : ROUTES.settings);
   } catch (error) {
     unstable_rethrow(error);
     if (error instanceof ApiError && error.status === 401) {
@@ -289,6 +290,14 @@ export async function register(
     };
   }
   try {
+    if (await registrationEmailExists(email)) {
+      return {
+        error: "An account with this Gmail already exists. Sign in instead.",
+        firstName,
+        lastName,
+        email,
+      };
+    }
     await requestRegistrationCode(name, email, password);
     return { verificationRequired: true, firstName, lastName, email };
   } catch (error) {
@@ -349,7 +358,7 @@ export async function verifyRegistration(
     };
   }
 
-  redirect(ROUTES.users);
+  redirect(ROUTES.settings);
 }
 
 export async function resendRegistrationVerification(
@@ -464,7 +473,7 @@ export async function login(
     remember,
   );
   await notifyOrganizationOfLogin();
-  redirect(activeOrganization ? ROUTES.dashboard : ROUTES.users);
+  redirect(activeOrganization ? ROUTES.dashboard : ROUTES.settings);
 }
 
 export async function verifySecondFactor(
@@ -509,7 +518,7 @@ export async function verifySecondFactor(
       remember,
     );
     await notifyOrganizationOfLogin();
-    redirect(activeOrganization ? ROUTES.dashboard : ROUTES.users);
+    redirect(activeOrganization ? ROUTES.dashboard : ROUTES.settings);
   } catch (error) {
     unstable_rethrow(error);
     return {

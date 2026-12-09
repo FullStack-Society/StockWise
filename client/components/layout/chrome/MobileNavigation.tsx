@@ -9,7 +9,7 @@ import LogoutButton from "@/components/layout/runtime/LogoutButton";
 import { logout } from "@/lib/auth/actions";
 import styles from "@/styles/layout/MobileNavigation.module.css";
 
-export default function MobileNavigation() {
+export default function MobileNavigation({ hasOrganization }: { hasOrganization: boolean }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
@@ -63,7 +63,7 @@ export default function MobileNavigation() {
           aria-label="Mobile navigation"
         >
           <nav className={styles.nav} aria-label="Main">
-            {NAV_ITEMS.map(({ label, href, icon: Icon }) => {
+            {NAV_ITEMS.filter((item) => hasOrganization || item.label === "Settings").map(({ label, href, icon: Icon }) => {
               const isActive =
                 pathname === href || pathname.startsWith(`${href}/`);
               return (

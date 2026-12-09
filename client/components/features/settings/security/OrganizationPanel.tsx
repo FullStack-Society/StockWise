@@ -79,7 +79,7 @@ export default function OrganizationPanel({
       <div className={styles.cardHead}>
         <div>
           <h2 id="transfer-ownership-title" className={styles.cardTitle}>Transfer ownership</h2>
-          <p className={styles.cardSub}>Choose an active member. You will become a manager.</p>
+            <p className={styles.cardSub}>Choose an active member. You will become a manager.</p>
         </div>
       </div>
       <label className={styles.field}>
@@ -126,6 +126,9 @@ export default function OrganizationPanel({
       >
         <X size={13} aria-hidden /> {deletePending ? "Deleting…" : "Delete organization and its data"}
       </button>
+      <p className={styles.cardSub}>
+        You can delete this organization when it has no active members or when you are its only active member. Remove other active members from Users first.
+      </p>
       {deleteMessage && <p className={styles.formMessage} role="alert"><ShieldAlert size={13} aria-hidden /> {deleteMessage}</p>}
     </section>
     {confirmDelete && (
@@ -133,6 +136,7 @@ export default function OrganizationPanel({
         title="Delete organization?"
         description={`Permanently delete “${organizationName}” and its inventory, stock history, members, and purchase orders? This cannot be undone.`}
         confirmLabel="Delete organization"
+        requiredText={organizationName}
         isPending={deletePending}
         onCancel={() => setConfirmDelete(false)}
         onConfirm={() => {

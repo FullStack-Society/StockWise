@@ -10,6 +10,11 @@ directory and are not applied automatically by the API.
 1. Copy `.env.example` to `.env` and set `DATABASE_URL`, a random
    `INTERNAL_API_KEY` and `MOBILE_TOKEN_SECRET`, each at least 32 characters. Keep them private and use different values. `MOBILE_TOKEN_SECRET` must also differ from the web client `SESSION_SECRET`.
    Set `OWNER_EMAIL` and `OWNER_PASSWORD` when the database has no owner yet.
+   Configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, and `SMTP_APP_PASSWORD`
+   for registration verification and password-reset email. Gmail requires an
+   app password for the sender account. `MOBILE_TOKEN_SECRET` signs mobile
+   access tokens; password-reset tokens are generated separately and delivered
+   by email.
 2. Install dependencies from this directory with `npm ci`.
 3. Run `npm run dev` to start the Node API on port 8000.
 

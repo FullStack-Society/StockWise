@@ -14,6 +14,7 @@ import BillingPanel from "./billing/BillingPanel";
 import DangerZone from "./profile/DangerZone";
 import OrganizationPanel from "./security/OrganizationPanel";
 import ProfileOverviewPanel from "./profile/ProfileOverviewPanel";
+import CreateOrganizationPanel from "@/components/features/users/organizations/CreateOrganizationPanel";
 import styles from "@/styles/settings/SettingsBrowser.module.css";
 
 export default function SettingsPage({
@@ -86,6 +87,7 @@ export default function SettingsPage({
         />
       </aside>
       <main className={styles.mainCol}>
+        {organizationId === null && <CreateOrganizationPanel />}
         {active === "profile" && (
           <>
             <ProfileForm

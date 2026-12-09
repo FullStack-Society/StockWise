@@ -781,6 +781,20 @@ export function createSettingsController(
       pool,
       "Unable to delete this account right now.",
       async (req, res, client) => {
+        const memberships = await client.query<{
+          role: string;
+          organization_name: string;
+        }>("SELECT * FROM public.org_get_my_organizations($1)", [req.actorEmail]);
+        const ownedOrganizations = memberships.rows
+          .filter((membership) => membership.role === "owner")
+          .map((membership) => membership.organization_name);
+        if (ownedOrganizations.length > 0) {
+          throw new HttpError(
+            409,
+            `Transfer ownership of or delete every organization you own before deleting your account: ${ownedOrganizations.join(", ")}.`,
+          );
+        }
+
         const result = await model.runSettingsDeleteAccountQuery(client, [
           req.actorEmail,
         ]);

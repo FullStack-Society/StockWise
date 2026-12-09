@@ -1,5 +1,6 @@
 import "server-only";
 
+import { redirect } from "next/navigation";
 import { requireSession } from "@/lib/auth/session";
 import { listOrganizations } from "@/lib/api/organizations";
 
@@ -11,8 +12,10 @@ export async function getOrganizationPageContext() {
       (item) => item.organization_id === session.organizationId,
     ) ?? null;
 
+  if (!organization) redirect("/pages/settings");
+
   return {
-    session: organization ? { ...session, role: organization.role } : session,
+    session: { ...session, role: organization.role },
     organization,
   };
 }

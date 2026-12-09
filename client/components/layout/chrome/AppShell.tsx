@@ -28,7 +28,7 @@ export default function AppShell({
       <PresenceHeartbeat organizationId={organizationId} />
       <IdleSessionGuard />
       <div className={styles.shell}>
-        <SideBar />
+        <SideBar organizationId={organizationId} />
         <div className={styles.main}>
           <TopBar invitationsEnabled={settings.invitation_notifications} />
           <ContentScroller>{children}</ContentScroller>

@@ -93,6 +93,29 @@ export function runAuthCreateAccountQuery<
   );
 }
 
+export function runAuthReactivateDeletedAccountQuery<
+  T extends QueryResultRow = QueryResultRow,
+>(executor: QueryExecutor, values: any[] = []) {
+  return executor.query<T>(
+    `UPDATE public.users
+     SET full_name = btrim($2),
+         password_hash = $3,
+         is_active = true,
+         is_deleted = false,
+         deleted_at = NULL
+     WHERE lower(email) = lower(btrim($1))
+       AND is_deleted = true
+     RETURNING user_id AS id,
+               full_name::text AS name,
+               email::text AS email,
+               password_hash::text AS password_hash,
+               role::text AS role,
+               is_active,
+               is_deleted`,
+    values,
+  );
+}
+
 export function runSettingsUpdatePasswordQuery3<
   T extends QueryResultRow = QueryResultRow,
 >(executor: QueryExecutor, values: any[] = []) {

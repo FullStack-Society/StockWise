@@ -70,7 +70,11 @@ export default async function Topbar({
 
   return (
     <header className={styles.topbar}>
-      <MobileNavigation />
+      <MobileNavigation
+        hasOrganization={organizations.some(
+          (organization) => organization.organization_id === user?.organizationId,
+        )}
+      />
       <TopBarSearch
         role={
           organizations.find(
