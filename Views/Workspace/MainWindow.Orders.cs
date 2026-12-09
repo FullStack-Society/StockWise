@@ -31,6 +31,7 @@ public partial class MainWindow
         catch (StockWiseApiException error)
         {
             SetWorkspaceStatus(error.Message);
+            ShowWorkspacePageError(OrdersPage, error.Message);
         }
     }
 
@@ -89,31 +90,6 @@ public partial class MainWindow
         dateFilterGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         dateFilterGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         dateFilters.Child = dateFilterGrid;
-        var datePickerSurface = new SolidColorBrush(Color.FromRgb(16, 23, 31));
-        var datePickerText = new SolidColorBrush(Color.FromRgb(246, 247, 249));
-        var datePickerBorder = (Brush)Application.Current.FindResource("BorderBrush");
-        var datePickerTextStyle = (Style)Application.Current.FindResource("OrdersDatePickerTextBoxStyle");
-        var calendarStyle = new Style(typeof(System.Windows.Controls.Calendar));
-        calendarStyle.Setters.Add(new Setter(Control.BackgroundProperty, datePickerSurface));
-        calendarStyle.Setters.Add(new Setter(Control.ForegroundProperty, datePickerText));
-        calendarStyle.Setters.Add(new Setter(Control.BorderBrushProperty, datePickerBorder));
-        calendarStyle.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(1)));
-        var calendarDayStyle = new Style(typeof(CalendarDayButton));
-        calendarDayStyle.Setters.Add(new Setter(Control.ForegroundProperty, datePickerText));
-        var calendarNavigationStyle = new Style(typeof(CalendarButton));
-        calendarNavigationStyle.Setters.Add(new Setter(Control.ForegroundProperty, datePickerText));
-        calendarNavigationStyle.Setters.Add(new Setter(Control.BackgroundProperty, datePickerSurface));
-        calendarStyle.Resources.Add(typeof(CalendarDayButton), calendarDayStyle);
-        calendarStyle.Resources.Add(typeof(CalendarButton), calendarNavigationStyle);
-        void StyleDatePicker(DatePicker datePicker)
-        {
-            datePicker.Background = datePickerSurface;
-            datePicker.Foreground = datePickerText;
-            datePicker.BorderBrush = datePickerBorder;
-            datePicker.Padding = new Thickness(8, 0, 8, 0);
-            datePicker.CalendarStyle = calendarStyle;
-            datePicker.Resources.Add(typeof(DatePickerTextBox), datePickerTextStyle);
-        }
         var fromFilter = new StackPanel
         {
             Orientation = Orientation.Vertical,
@@ -128,10 +104,11 @@ public partial class MainWindow
         });
         var startDate = new DatePicker
         {
-            Width = 122,
-            Height = 34
+            Width = 148,
+            Height = 34,
+            SelectedDateFormat = DatePickerFormat.Short
         };
-        StyleDatePicker(startDate);
+        StyleWorkspaceDatePicker(startDate);
         fromFilter.Children.Add(startDate);
         dateFilterGrid.Children.Add(fromFilter);
 
@@ -148,10 +125,11 @@ public partial class MainWindow
         });
         var endDate = new DatePicker
         {
-            Width = 122,
-            Height = 34
+            Width = 148,
+            Height = 34,
+            SelectedDateFormat = DatePickerFormat.Short
         };
-        StyleDatePicker(endDate);
+        StyleWorkspaceDatePicker(endDate);
         toFilter.Children.Add(endDate);
         Grid.SetColumn(toFilter, 1);
         dateFilterGrid.Children.Add(toFilter);
@@ -486,10 +464,10 @@ public partial class MainWindow
             Text = icon,
             FontSize = 18,
             Foreground = System.Windows.Media.Brushes.LightGray,
-            VerticalAlignment = VerticalAlignment.Center
+            VerticalAlignment = VerticalAlignment.Top
         };
         content.Children.Add(iconText);
-        var details = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        var details = new StackPanel { VerticalAlignment = VerticalAlignment.Top };
         details.Children.Add(new TextBlock
         {
             Text = label,
@@ -508,11 +486,13 @@ public partial class MainWindow
         content.Children.Add(details);
         panel.Children.Add(new Border
         {
-            Background = new SolidColorBrush(Color.FromRgb(5, 10, 18)),
+            Background = (Brush)Application.Current.FindResource("MetricCardBrush"),
             BorderBrush = (Brush)Application.Current.FindResource("BorderBrush"),
             BorderThickness = new Thickness(1),
-            Padding = new Thickness(16),
+            Padding = new Thickness(14, 12, 14, 12),
             Margin = new Thickness(0, 0, 12, 0),
+            MinHeight = 88,
+            VerticalAlignment = VerticalAlignment.Top,
             Child = content
         });
     }
@@ -592,7 +572,9 @@ public partial class MainWindow
             Title = current is null ? "Create purchase order" : $"Edit order #{current.OrderNumber}",
             Owner = this,
             Width = 820,
-            Height = 660,
+            MinHeight = 400,
+            MaxHeight = 720,
+            SizeToContent = SizeToContent.Height,
             MinWidth = 700,
             WindowStartupLocation = WindowStartupLocation.CenterOwner
         };
@@ -601,7 +583,8 @@ public partial class MainWindow
         var scroll = new ScrollViewer
         {
             Content = body,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
+            MaxHeight = 500,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
         };
         var actions = new StackPanel
@@ -1043,9 +1026,10 @@ public partial class MainWindow
             Title = "Order history",
             Owner = this,
             Width = 820,
-            Height = 680,
+            MinHeight = 390,
+            MaxHeight = 690,
+            SizeToContent = SizeToContent.Height,
             MinWidth = 640,
-            MinHeight = 500,
             WindowStartupLocation = WindowStartupLocation.CenterOwner
         };
         var panel = new DockPanel { Margin = new Thickness(18) };
@@ -1061,6 +1045,7 @@ public partial class MainWindow
         panel.Children.Add(new ScrollViewer
         {
             Content = body,
+            MaxHeight = 540,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
         });
@@ -1082,18 +1067,18 @@ public partial class MainWindow
         var monthStarts = Enumerable.Range(0, 120)
             .Select(offset => new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1).AddMonths(-offset))
             .ToList();
-        var filters = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
+        var filters = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
         body.Children.Add(filters);
         filters.Children.Add(new TextBlock
         {
             Text = "Month",
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0, 0, 6, 8)
+            Margin = new Thickness(0, 0, 6, 0)
         });
         var monthPicker = new ComboBox
         {
             Width = 170,
-            Margin = new Thickness(0, 0, 12, 8),
+            Margin = new Thickness(0, 0, 12, 0),
             ItemsSource = monthStarts.Select(month => month.ToString("MMMM yyyy", CultureInfo.CurrentCulture)).ToList(),
             SelectedIndex = 0
         };
@@ -1102,19 +1087,18 @@ public partial class MainWindow
         {
             Text = "Day (optional)",
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0, 0, 6, 8)
+            Margin = new Thickness(0, 0, 6, 0)
         });
-        var dayPicker = new DatePicker
+        var dayPicker = new WorkspaceDateFilter
         {
-            Width = 155,
-            Margin = new Thickness(0, 0, 8, 8)
+            Margin = new Thickness(0, 0, 8, 0)
         };
         filters.Children.Add(dayPicker);
         var clearDayButton = new Button
         {
             Content = "Clear day",
             Padding = new Thickness(9, 5, 9, 5),
-            Margin = new Thickness(0, 0, 8, 8),
+            Margin = new Thickness(0, 0, 8, 0),
             Visibility = Visibility.Collapsed
         };
         filters.Children.Add(clearDayButton);
@@ -1122,7 +1106,7 @@ public partial class MainWindow
         {
             VerticalAlignment = VerticalAlignment.Center,
             Foreground = System.Windows.Media.Brushes.LightGray,
-            Margin = new Thickness(0, 0, 0, 8)
+            Margin = new Thickness(0, 0, 0, 0)
         };
         filters.Children.Add(countText);
         var limitNotice = new TextBlock

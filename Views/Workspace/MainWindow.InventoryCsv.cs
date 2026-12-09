@@ -74,10 +74,11 @@ public partial class MainWindow
         {
             Title = "Stock history",
             Owner = this,
-            Width = 1040,
-            Height = 680,
+            Width = 940,
             MinWidth = 760,
-            MinHeight = 500,
+            MinHeight = 410,
+            MaxHeight = 720,
+            SizeToContent = SizeToContent.Height,
             WindowStartupLocation = WindowStartupLocation.CenterOwner
         };
         var panel = new DockPanel { Margin = new Thickness(18) };
@@ -93,6 +94,7 @@ public partial class MainWindow
         panel.Children.Add(new ScrollViewer
         {
             Content = body,
+            MaxHeight = 540,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
         });
@@ -109,23 +111,23 @@ public partial class MainWindow
             Text = "Receipts, issues, and stock counts for the selected month or day.",
             Foreground = System.Windows.Media.Brushes.LightGray,
             FontSize = 11,
-            Margin = new Thickness(0, 4, 0, 14)
+            Margin = new Thickness(0, 4, 0, 9)
         });
         var monthStarts = Enumerable.Range(0, 120)
             .Select(offset => new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1).AddMonths(-offset))
             .ToList();
-        var filters = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
+        var filters = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
         body.Children.Add(filters);
         filters.Children.Add(new TextBlock
         {
             Text = "Month",
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0, 0, 6, 8)
+            Margin = new Thickness(0, 0, 6, 0)
         });
         var monthPicker = new ComboBox
         {
             Width = 170,
-            Margin = new Thickness(0, 0, 12, 8),
+            Margin = new Thickness(0, 0, 12, 0),
             ItemsSource = monthStarts.Select(month => month.ToString("MMMM yyyy", CultureInfo.CurrentCulture)).ToList(),
             SelectedIndex = 0
         };
@@ -134,19 +136,20 @@ public partial class MainWindow
         {
             Text = "Day (optional)",
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0, 0, 6, 8)
+            Margin = new Thickness(0, 0, 6, 0)
         });
-        var dayPicker = new DatePicker
+        var dayPicker = new WorkspaceDateFilter
         {
-            Width = 155,
-            Margin = new Thickness(0, 0, 8, 8)
+            Margin = new Thickness(0, 0, 8, 0)
         };
+        dayPicker.DisplayDateStart = DateTime.Today.AddYears(-10);
+        dayPicker.DisplayDateEnd = DateTime.Today;
         filters.Children.Add(dayPicker);
         var clearDayButton = new Button
         {
             Content = "Clear day",
             Padding = new Thickness(9, 5, 9, 5),
-            Margin = new Thickness(0, 0, 8, 8),
+            Margin = new Thickness(0, 0, 8, 0),
             Visibility = Visibility.Collapsed
         };
         filters.Children.Add(clearDayButton);
@@ -154,7 +157,7 @@ public partial class MainWindow
         {
             VerticalAlignment = VerticalAlignment.Center,
             Foreground = System.Windows.Media.Brushes.LightGray,
-            Margin = new Thickness(0, 0, 0, 8)
+            Margin = new Thickness(0, 0, 0, 0)
         };
         filters.Children.Add(countText);
         var limitNotice = new TextBlock
@@ -178,7 +181,8 @@ public partial class MainWindow
         };
         body.Children.Add(emptyText);
         var grid = CreateDataGrid();
-        grid.MinHeight = 340;
+        grid.MinHeight = 160;
+        grid.MaxHeight = 340;
         AddColumn(grid, "DATE", "Date", width: new DataGridLength(155));
         AddColumn(grid, "PRODUCT", "Product", width: new DataGridLength(2, DataGridLengthUnitType.Star));
         AddColumn(grid, "ACTIVITY", "Activity", width: new DataGridLength(110));

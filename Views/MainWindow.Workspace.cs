@@ -21,6 +21,7 @@ public partial class MainWindow
 
         _activeOrganization = organization;
         TopBarUserRole.Text = $"{organization.Role} · {organization.OrganizationName}";
+        ShowPageSkeleton(GetActiveWorkspacePage());
         _presenceTimer.Start();
         _ = SendPresenceHeartbeatAsync();
         _ = PublishMemberLoginAsync(organization);
@@ -36,6 +37,18 @@ public partial class MainWindow
             }
 
             _products = products;
+            if (_accountSettings is null)
+            {
+                try
+                {
+                    _accountSettings = await _apiClient.GetAccountSettingsAsync();
+                    ApplyWorkspaceTheme(_accountSettings.Theme);
+                }
+                catch (StockWiseApiException)
+                {
+                    ApplyWorkspaceTheme("dark");
+                }
+            }
             InventoryGrid.ItemsSource = _products;
             RecentInventoryGrid.ItemsSource = _products
                 .OrderByDescending(product => product.ProductId)
@@ -112,6 +125,7 @@ public partial class MainWindow
             LowStockMetric.Text = "—";
             CriticalMetric.Text = "—";
             WorkspaceStatus.Text = error.Message;
+            ShowWorkspacePageError(GetActiveWorkspacePage(), error.Message);
         }
     }
 
@@ -257,6 +271,7 @@ public partial class MainWindow
 
     private async void DashboardNavButton_OnClick(object sender, RoutedEventArgs e)
     {
+        if (!EnsureOrganizationSelected()) return;
         _activePage = "Dashboard";
         ShowWorkspacePage(DashboardPage);
         SelectNavigation(DashboardNavButton, InventoryNavButton, OrdersNavButton,
@@ -266,6 +281,7 @@ public partial class MainWindow
 
     private async void InventoryNavButton_OnClick(object sender, RoutedEventArgs e)
     {
+        if (!EnsureOrganizationSelected()) return;
         _activePage = "Inventory";
         ShowWorkspacePage(InventoryPage);
         SelectNavigation(InventoryNavButton, DashboardNavButton, OrdersNavButton,
@@ -279,6 +295,7 @@ public partial class MainWindow
 
     private async void OrdersNavButton_OnClick(object sender, RoutedEventArgs e)
     {
+        if (!EnsureOrganizationSelected()) return;
         _activePage = "Orders";
         ShowWorkspacePage(OrdersPage);
         await LoadOrdersPageAsync();
@@ -286,6 +303,7 @@ public partial class MainWindow
 
     private async void SalesNavButton_OnClick(object sender, RoutedEventArgs e)
     {
+        if (!EnsureOrganizationSelected()) return;
         _activePage = "Sales";
         ShowWorkspacePage(SalesPage);
         await LoadSalesPageAsync();
@@ -293,6 +311,7 @@ public partial class MainWindow
 
     private async void ReportsNavButton_OnClick(object sender, RoutedEventArgs e)
     {
+        if (!EnsureOrganizationSelected()) return;
         _activePage = "Reports";
         ShowWorkspacePage(ReportsPage);
         await LoadReportsPageAsync();
@@ -300,6 +319,7 @@ public partial class MainWindow
 
     private async void UsersNavButton_OnClick(object sender, RoutedEventArgs e)
     {
+        if (!EnsureOrganizationSelected()) return;
         _activePage = "Users";
         ShowWorkspacePage(UsersPage);
         await LoadUsersPageAsync();
@@ -310,6 +330,13 @@ public partial class MainWindow
         _activePage = "Settings";
         ShowWorkspacePage(SettingsPage);
         await LoadSettingsPageAsync();
+    }
+
+    private bool EnsureOrganizationSelected()
+    {
+        if (_activeOrganization is not null) return true;
+        WorkspaceStatus.Text = "Create or join an organization to open this page.";
+        return false;
     }
 
     private void ShowWorkspacePage(System.Windows.Controls.Grid page)
@@ -323,6 +350,7 @@ public partial class MainWindow
         UsersPage.Visibility = Visibility.Collapsed;
         SettingsPage.Visibility = Visibility.Collapsed;
         page.Visibility = Visibility.Visible;
+        ShowPageSkeleton(page);
         page.Opacity = 0;
         page.BeginAnimation(
             UIElement.OpacityProperty,
@@ -341,6 +369,17 @@ public partial class MainWindow
             DashboardNavButton, InventoryNavButton, OrdersNavButton,
             SalesNavButton, ReportsNavButton, UsersNavButton, SettingsNavButton);
     }
+
+    private System.Windows.Controls.Grid GetActiveWorkspacePage() => _activePage switch
+    {
+        "Inventory" => InventoryPage,
+        "Orders" => OrdersPage,
+        "Sales" => SalesPage,
+        "Reports" => ReportsPage,
+        "Users" => UsersPage,
+        "Settings" => SettingsPage,
+        _ => DashboardPage
+    };
 
     private async void PresenceTimer_OnTick(object? sender, EventArgs e)
     {
@@ -459,10 +498,13 @@ public partial class MainWindow
 
     private static void SelectNavigation(Button selected, params Button[] inactive)
     {
-        selected.Background = new SolidColorBrush(Color.FromArgb(23, 255, 255, 255));
-        selected.BorderBrush = new SolidColorBrush(Color.FromArgb(46, 255, 255, 255));
+        selected.Background = (Brush)Application.Current.FindResource("ActiveNavigationBrush");
+        selected.BorderBrush = (Brush)Application.Current.FindResource("ActiveNavigationBorderBrush");
         selected.BorderThickness = new Thickness(1);
-        selected.Foreground = Brushes.White;
+        SetNavigationContentBrushes(
+            selected,
+            (Brush)Application.Current.FindResource("AccentBrush"),
+            (Brush)Application.Current.FindResource("PrimaryTextBrush"));
         foreach (var button in inactive)
         {
             if (button == selected)
@@ -473,6 +515,24 @@ public partial class MainWindow
             button.ClearValue(BorderBrushProperty);
             button.ClearValue(ForegroundProperty);
             button.ClearValue(BorderThicknessProperty);
+            SetNavigationContentBrushes(
+                button,
+                (Brush)Application.Current.FindResource("MutedBrush"),
+                (Brush)Application.Current.FindResource("MutedBrush"));
         }
+    }
+
+    private static void SetNavigationContentBrushes(Button button, Brush iconBrush, Brush labelBrush)
+    {
+        if (button.Content is not System.Windows.Controls.StackPanel content
+            || content.Children.Count < 2
+            || content.Children[0] is not System.Windows.Controls.TextBlock icon
+            || content.Children[1] is not System.Windows.Controls.TextBlock label)
+        {
+            return;
+        }
+
+        icon.Foreground = iconBrush;
+        label.Foreground = labelBrush;
     }
 }

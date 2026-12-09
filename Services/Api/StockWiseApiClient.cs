@@ -33,6 +33,14 @@ public sealed partial class StockWiseApiClient : IDisposable
         };
     }
 
+    public void RestoreAccessToken(string accessToken, string email)
+    {
+        _accessToken = accessToken;
+        _signedInEmail = email;
+    }
+
+    public string? AccessToken => _accessToken;
+
     private HttpRequestMessage AuthenticatedRequest(HttpMethod method, string path)
     {
         if (string.IsNullOrWhiteSpace(_accessToken))

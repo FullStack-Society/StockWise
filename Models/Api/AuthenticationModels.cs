@@ -16,6 +16,9 @@ public sealed class LoginResponse
     [JsonPropertyName("access_token")]
     public string? AccessToken { get; set; }
 
+    [JsonPropertyName("expires_in")]
+    public int ExpiresIn { get; set; }
+
     [JsonPropertyName("registration_required")]
     public bool RegistrationRequired { get; set; }
 }
@@ -24,6 +27,12 @@ public sealed class ApiMessageResponse
 {
     [JsonPropertyName("message")]
     public string Message { get; set; } = "";
+}
+
+public sealed class RegistrationEmailCheckResponse
+{
+    [JsonPropertyName("exists")]
+    public bool Exists { get; set; }
 }
 
 public sealed class GoogleClientConfig

@@ -13,6 +13,10 @@ public partial class MainWindow
     private bool _syncingPasswordInputs;
     private bool _registrationLayoutActive;
     private bool _authLayoutTransitionInProgress;
+    private string? _pendingGoogleRegistrationCredential;
+    private string? _pendingGoogleRegistrationNonce;
+    private string? _pendingGoogleRegistrationEmail;
+    private CancellationTokenSource? _googleSignInCancellation;
 
     private void TransitionAuthenticationLayout(bool showRegistration)
     {
@@ -129,6 +133,7 @@ public partial class MainWindow
     {
         TwoFactorPanel.Visibility = Visibility.Collapsed;
         RegistrationPanel.Visibility = showRegistration ? Visibility.Visible : Visibility.Collapsed;
+        GooglePasswordSetupPanel.Visibility = Visibility.Collapsed;
         RegistrationVerifyPanel.Visibility = Visibility.Collapsed;
         ForgotPasswordPanel.Visibility = Visibility.Collapsed;
         ResetPasswordPanel.Visibility = Visibility.Collapsed;
@@ -376,6 +381,12 @@ public partial class MainWindow
         {
             _apiClient?.Dispose();
             _apiClient = new StockWiseApiClient(ApiServerUrl);
+            if (await _apiClient.RegistrationEmailExistsAsync(email))
+            {
+                RegistrationMessage.Text =
+                    "A StockWise account already exists for this Gmail. Sign in instead.";
+                return;
+            }
             await _apiClient.StartRegistrationAsync(name, email, password);
             _registrationEmail = email;
             RegistrationVerifyDescription.Text =
@@ -496,10 +507,13 @@ public partial class MainWindow
             _apiClient?.Dispose();
             _apiClient = new StockWiseApiClient(ApiServerUrl);
             var response = await _apiClient.RequestPasswordResetAsync(email);
-            ForgotPasswordMessage.Text = response.Message;
+            ForgotPasswordMessage.Foreground = System.Windows.Media.Brushes.LightGreen;
+            ForgotPasswordMessage.Text = response.Message
+                + " Check your inbox and spam folder. The link expires after 30 minutes. If nothing arrives, the email may not match an active account, or the API's SMTP delivery may have failed; ask the server administrator to check its logs.";
         }
         catch (Exception error) when (error is StockWiseApiException or ArgumentException)
         {
+            ForgotPasswordMessage.Foreground = System.Windows.Media.Brushes.Orange;
             ForgotPasswordMessage.Text = error.Message;
         }
         finally
@@ -574,24 +588,6 @@ public partial class MainWindow
 
         var message = register ? RegistrationMessage : LoginMessage;
         message.Text = "";
-        var password = RegistrationPasswordBox.Password;
-        if (register && !IsValidRegistrationPassword(password))
-        {
-            message.Text =
-                "Use 8 to 128 characters, including a capital letter and a special character.";
-            return;
-        }
-
-        if (register
-            && !string.Equals(
-                password,
-                RegistrationConfirmPasswordBox.Password,
-                StringComparison.Ordinal))
-        {
-            message.Text = "The passwords do not match.";
-            return;
-        }
-
         _authenticationInProgress = true;
         SignInButton.IsEnabled = false;
         GoogleSignInButton.IsEnabled = false;
@@ -599,7 +595,30 @@ public partial class MainWindow
         CreateAccountButton.IsEnabled = false;
         EmailBox.IsEnabled = false;
         PasswordBox.IsEnabled = false;
-        GoogleSignInButton.Content = "Connecting to Google...";
+        var googleButtonLabel = register
+            ? RegistrationGoogleButtonLabel
+            : GoogleSignInButtonLabel;
+        googleButtonLabel.Text = "Connecting to Google...";
+        var googleSignInCancellation = new CancellationTokenSource();
+        _googleSignInCancellation = googleSignInCancellation;
+        CancelGoogleSignInButton.Visibility = register ? Visibility.Collapsed : Visibility.Visible;
+        CancelRegistrationGoogleButton.Visibility = register ? Visibility.Visible : Visibility.Collapsed;
+
+        void RestoreEntryPanel()
+        {
+            if (register)
+            {
+                RegistrationPanel.Visibility = Visibility.Visible;
+                GooglePasswordSetupPanel.Visibility = Visibility.Collapsed;
+            }
+            else
+            {
+                SignInPanel.Visibility = Visibility.Visible;
+                TwoFactorPanel.Visibility = Visibility.Collapsed;
+                GooglePasswordSetupPanel.Visibility = Visibility.Collapsed;
+            }
+        }
+
         try
         {
             _apiClient?.Dispose();
@@ -622,15 +641,46 @@ public partial class MainWindow
             }
 
             var clientId = googleConfig.ClientId;
-            var credential = await new GoogleOAuthClient(clientId, apiClient).AuthenticateAsync();
-            var result = register
-                ? await apiClient.RegisterWithGoogleAsync(
-                    credential.IdToken,
-                    credential.Nonce,
-                    password)
-                : await apiClient.LoginWithGoogleAsync(
-                    credential.IdToken,
-                    credential.Nonce);
+            var credential = await new GoogleOAuthClient(clientId, apiClient)
+                .AuthenticateAsync(googleSignInCancellation.Token);
+            if (register)
+            {
+                try
+                {
+                    await apiClient.CheckGoogleRegistrationAsync(
+                        credential.IdToken,
+                        credential.Nonce);
+                }
+                catch (StockWiseApiException error) when (
+                    error.Message.Contains("already exists", StringComparison.OrdinalIgnoreCase))
+                {
+                    _pendingGoogleRegistrationEmail = credential.Email;
+                    GooglePasswordSetupEmail.Text = credential.Email;
+                    GooglePasswordSetupMessage.Text =
+                        "A StockWise account already exists for this Gmail. Sign in instead.";
+                    GoogleSignInInsteadButton.Visibility = Visibility.Visible;
+                    GooglePasswordSetupPanel.Visibility = Visibility.Visible;
+                    RegistrationPanel.Visibility = Visibility.Collapsed;
+                    return;
+                }
+                _pendingGoogleRegistrationCredential = credential.IdToken;
+                _pendingGoogleRegistrationNonce = credential.Nonce;
+                _pendingGoogleRegistrationEmail = credential.Email;
+                GooglePasswordSetupEmail.Text = credential.Email;
+                GooglePasswordSetupMessage.Text = "";
+                GoogleSignInInsteadButton.Visibility = Visibility.Collapsed;
+                GooglePasswordBox.Clear();
+                GoogleConfirmPasswordBox.Clear();
+                GoogleShowPasswordsCheckBox.IsChecked = false;
+                GooglePasswordSetupPanel.Visibility = Visibility.Visible;
+                RegistrationPanel.Visibility = Visibility.Collapsed;
+                GooglePasswordBox.Focus();
+                return;
+            }
+
+            var result = await apiClient.LoginWithGoogleAsync(
+                credential.IdToken,
+                credential.Nonce);
 
             if (result.RegistrationRequired)
             {
@@ -661,9 +711,19 @@ public partial class MainWindow
             or StockWiseApiException or ArgumentException)
         {
             message.Text = error.Message;
+            RestoreEntryPanel();
+        }
+        catch (Exception error)
+        {
+            message.Text = $"Google sign-in couldn't be completed. {error.Message}";
+            RestoreEntryPanel();
         }
         finally
         {
+            _googleSignInCancellation = null;
+            googleSignInCancellation.Dispose();
+            CancelGoogleSignInButton.Visibility = Visibility.Collapsed;
+            CancelRegistrationGoogleButton.Visibility = Visibility.Collapsed;
             _authenticationInProgress = false;
             SignInButton.IsEnabled = true;
             GoogleSignInButton.IsEnabled = true;
@@ -671,8 +731,120 @@ public partial class MainWindow
             CreateAccountButton.IsEnabled = true;
             EmailBox.IsEnabled = true;
             PasswordBox.IsEnabled = true;
-            GoogleSignInButton.Content = "Continue with Google";
+            googleButtonLabel.Text = register ? "Sign up with Google" : "Sign in with Google";
         }
+    }
+
+    private void CancelGoogleSignInButton_OnClick(object sender, RoutedEventArgs e) =>
+        _googleSignInCancellation?.Cancel();
+
+    private async void CreateGoogleAccountButton_OnClick(object sender, RoutedEventArgs e)
+    {
+        GooglePasswordSetupMessage.Text = "";
+        var password = GooglePasswordBox.Password;
+        if (!IsValidRegistrationPassword(password))
+        {
+            GooglePasswordSetupMessage.Text =
+                "Use 8 to 128 characters, including a capital letter and a special character.";
+            return;
+        }
+        if (!string.Equals(password, GoogleConfirmPasswordBox.Password, StringComparison.Ordinal))
+        {
+            GooglePasswordSetupMessage.Text = "The passwords do not match.";
+            return;
+        }
+        if (_apiClient is null
+            || string.IsNullOrWhiteSpace(_pendingGoogleRegistrationCredential)
+            || string.IsNullOrWhiteSpace(_pendingGoogleRegistrationNonce)
+            || string.IsNullOrWhiteSpace(_pendingGoogleRegistrationEmail))
+        {
+            GooglePasswordSetupMessage.Text = "Your Google sign-up session expired. Start again.";
+            return;
+        }
+
+        var button = (Button)sender;
+        button.IsEnabled = false;
+        button.Content = "Creating account...";
+        try
+        {
+            var result = await _apiClient.RegisterWithGoogleAsync(
+                _pendingGoogleRegistrationCredential,
+                _pendingGoogleRegistrationNonce,
+                password);
+            var email = _pendingGoogleRegistrationEmail;
+            _pendingGoogleRegistrationCredential = null;
+            _pendingGoogleRegistrationNonce = null;
+            _pendingGoogleRegistrationEmail = null;
+            await CompleteSignInAsync(result, email);
+        }
+        catch (StockWiseApiException error)
+        {
+            if (error.Message.Contains("already exists", StringComparison.OrdinalIgnoreCase))
+            {
+                GooglePasswordSetupMessage.Text =
+                    "A StockWise account already exists for this Gmail. Sign in instead.";
+                GoogleSignInInsteadButton.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                GooglePasswordSetupMessage.Text = error.Message;
+            }
+        }
+        finally
+        {
+            button.IsEnabled = true;
+            button.Content = "Create account";
+        }
+    }
+
+    private void GoogleShowPasswordsCheckBox_OnClick(object sender, RoutedEventArgs e)
+    {
+        var visible = GoogleShowPasswordsCheckBox.IsChecked == true;
+        if (visible)
+        {
+            VisibleGooglePasswordBox.Text = GooglePasswordBox.Password;
+            VisibleGoogleConfirmPasswordBox.Text = GoogleConfirmPasswordBox.Password;
+            GooglePasswordBox.Visibility = Visibility.Collapsed;
+            GoogleConfirmPasswordBox.Visibility = Visibility.Collapsed;
+            VisibleGooglePasswordBox.Visibility = Visibility.Visible;
+            VisibleGoogleConfirmPasswordBox.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            GooglePasswordBox.Password = VisibleGooglePasswordBox.Text;
+            GoogleConfirmPasswordBox.Password = VisibleGoogleConfirmPasswordBox.Text;
+            GooglePasswordBox.Visibility = Visibility.Visible;
+            GoogleConfirmPasswordBox.Visibility = Visibility.Visible;
+            VisibleGooglePasswordBox.Visibility = Visibility.Collapsed;
+            VisibleGoogleConfirmPasswordBox.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private void CancelGooglePasswordSetupButton_OnClick(object sender, RoutedEventArgs e)
+    {
+        _pendingGoogleRegistrationCredential = null;
+        _pendingGoogleRegistrationNonce = null;
+        _pendingGoogleRegistrationEmail = null;
+        GooglePasswordBox.Clear();
+        GoogleConfirmPasswordBox.Clear();
+        GooglePasswordSetupMessage.Text = "";
+        GoogleSignInInsteadButton.Visibility = Visibility.Collapsed;
+        GooglePasswordSetupPanel.Visibility = Visibility.Collapsed;
+        RegistrationPanel.Visibility = Visibility.Visible;
+    }
+
+    private void GoogleSignInInsteadButton_OnClick(object sender, RoutedEventArgs e)
+    {
+        EmailBox.Text = _pendingGoogleRegistrationEmail ?? GooglePasswordSetupEmail.Text;
+        _pendingGoogleRegistrationCredential = null;
+        _pendingGoogleRegistrationNonce = null;
+        _pendingGoogleRegistrationEmail = null;
+        GooglePasswordBox.Clear();
+        GoogleConfirmPasswordBox.Clear();
+        GooglePasswordSetupPanel.Visibility = Visibility.Collapsed;
+        GoogleSignInInsteadButton.Visibility = Visibility.Collapsed;
+        LoginMessage.Text = "An account with this Gmail already exists. Sign in instead.";
+        TransitionAuthenticationLayout(showRegistration: false);
     }
 
     private async void TwoFactorCodeBox_OnKeyDown(object sender, KeyEventArgs e)
@@ -713,6 +885,9 @@ public partial class MainWindow
     {
         _challengeToken = null;
         _registrationEmail = null;
+        _pendingGoogleRegistrationCredential = null;
+        _pendingGoogleRegistrationNonce = null;
+        _pendingGoogleRegistrationEmail = null;
         TwoFactorCodeBox.Clear();
         TwoFactorMessage.Text = "";
         if (_registrationLayoutActive)

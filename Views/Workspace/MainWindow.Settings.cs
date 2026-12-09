@@ -23,6 +23,7 @@ public partial class MainWindow
         try
         {
             _accountSettings = await _apiClient.GetAccountSettingsAsync();
+            ApplyWorkspaceTheme(_accountSettings.Theme);
             _inventoryDefaults = await _apiClient.GetInventoryDefaultsAsync();
         }
         catch (StockWiseApiException error)
@@ -72,6 +73,28 @@ public partial class MainWindow
             SettingsPage,
             "Account Settings",
             "Update your StockWise profile, preferences, and account security.");
+        if (_activeOrganization is null)
+        {
+            var onboardingContent = new StackPanel();
+            var onboardingCard = CreateWorkspaceCard(
+                onboardingContent,
+                new Thickness(0, 0, 0, 12));
+            onboardingContent.Children.Add(new TextBlock
+            {
+                Text = "Create or join an organization",
+                FontSize = 17,
+                FontWeight = FontWeights.SemiBold
+            });
+            onboardingContent.Children.Add(new TextBlock
+            {
+                Text = "Create an organization from the button below, or accept an invitation from the notification bell. Other workspace pages unlock after you join an organization.",
+                TextWrapping = TextWrapping.Wrap,
+                Foreground = (System.Windows.Media.Brush)Application.Current.FindResource("MutedBrush"),
+                Margin = new Thickness(0, 5, 0, 10)
+            });
+            AddButton(onboardingContent, "Create organization", CreateWorkspaceOrganizationButton_OnClick);
+            root.Children.Add(onboardingCard);
+        }
         var settingsLayout = new Grid { MinHeight = 480 };
         settingsLayout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(230) });
         settingsLayout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -79,6 +102,7 @@ public partial class MainWindow
 
         var sidebarContent = new StackPanel();
         var sidebarCard = CreateWorkspaceCard(sidebarContent, new Thickness(0, 0, 8, 0));
+        sidebarCard.VerticalAlignment = VerticalAlignment.Top;
         Grid.SetColumn(sidebarCard, 0);
         settingsLayout.Children.Add(sidebarCard);
         var stickyTransform = new System.Windows.Media.TranslateTransform();
@@ -94,7 +118,7 @@ public partial class MainWindow
             var sidebarTop = sidebarCard
                 .TransformToAncestor(root)
                 .Transform(new Point(0, 0))
-                .Y;
+                .Y - stickyTransform.Y;
             var maximumOffset = Math.Max(
                 0,
                 settingsLayout.ActualHeight - sidebarCard.ActualHeight);
@@ -227,9 +251,11 @@ public partial class MainWindow
         Grid.SetColumn(contentCard, 1);
         settingsLayout.Children.Add(contentCard);
         var settingsSections = new List<(Button Button, FrameworkElement[] Content)>();
+        Button? selectedSettingsButton = null;
 
         void SelectSettingsSection(Button selected, FrameworkElement[] content)
         {
+            selectedSettingsButton = selected;
             foreach (var sectionCard in settingsContent.Children.OfType<Border>())
             {
                 sectionCard.Child = null;
@@ -245,16 +271,21 @@ public partial class MainWindow
 
             foreach (var section in settingsSections)
             {
-                section.Button.Background = System.Windows.Media.Brushes.Transparent;
-                section.Button.BorderBrush = System.Windows.Media.Brushes.Transparent;
-                section.Button.BorderThickness = new Thickness(0);
-                section.Button.Foreground = (System.Windows.Media.Brush)Application.Current.FindResource("MutedBrush");
+                var isSelected = ReferenceEquals(section.Button, selected);
+                section.Button.Background = isSelected
+                    ? new System.Windows.Media.SolidColorBrush(
+                        System.Windows.Media.Color.FromArgb(51, 224, 122, 46))
+                    : System.Windows.Media.Brushes.Transparent;
+                section.Button.BorderBrush = isSelected
+                    ? (System.Windows.Media.Brush)Application.Current.FindResource("AccentBrush")
+                    : System.Windows.Media.Brushes.Transparent;
+                section.Button.BorderThickness = isSelected
+                    ? new Thickness(2, 1, 1, 1)
+                    : new Thickness(0);
+                section.Button.Foreground = isSelected
+                    ? System.Windows.Media.Brushes.White
+                    : (System.Windows.Media.Brush)Application.Current.FindResource("MutedBrush");
             }
-            selected.Background = new System.Windows.Media.SolidColorBrush(
-                System.Windows.Media.Color.FromArgb(51, 224, 122, 46));
-            selected.BorderBrush = (System.Windows.Media.Brush)Application.Current.FindResource("AccentBrush");
-            selected.BorderThickness = new Thickness(2, 1, 1, 1);
-            selected.Foreground = System.Windows.Media.Brushes.White;
         }
 
         void AddSettingsSection(string title, params FrameworkElement[] content)
@@ -266,12 +297,29 @@ public partial class MainWindow
                 MinHeight = 40,
                 Padding = new Thickness(10, 0, 8, 0),
                 Margin = new Thickness(0, 2, 0, 2),
+                Cursor = System.Windows.Input.Cursors.Hand,
                 Background = System.Windows.Media.Brushes.Transparent,
                 BorderBrush = System.Windows.Media.Brushes.Transparent,
                 BorderThickness = new Thickness(0),
                 Foreground = (System.Windows.Media.Brush)Application.Current.FindResource("MutedBrush")
             };
             button.Click += (_, _) => SelectSettingsSection(button, content);
+            button.MouseEnter += (_, _) =>
+            {
+                if (ReferenceEquals(button, selectedSettingsButton)) return;
+                button.Background = (System.Windows.Media.Brush)Application.Current.FindResource("AccentHoverBrush");
+                button.BorderBrush = (System.Windows.Media.Brush)Application.Current.FindResource("BorderBrush");
+                button.BorderThickness = new Thickness(1);
+                button.Foreground = System.Windows.Media.Brushes.White;
+            };
+            button.MouseLeave += (_, _) =>
+            {
+                if (ReferenceEquals(button, selectedSettingsButton)) return;
+                button.Background = System.Windows.Media.Brushes.Transparent;
+                button.BorderBrush = System.Windows.Media.Brushes.Transparent;
+                button.BorderThickness = new Thickness(0);
+                button.Foreground = (System.Windows.Media.Brush)Application.Current.FindResource("MutedBrush");
+            };
             settingsSections.Add((button, content));
             sectionNavigation.Children.Add(button);
         }
@@ -432,6 +480,7 @@ public partial class MainWindow
                     AutoSyncReports = autoSync.IsChecked == true,
                     PrioritizeLowStock = prioritizeLowStock.IsChecked == true
                 });
+                ApplyWorkspaceTheme(_accountSettings.Theme);
                 _inventoryDefaults = await _apiClient.UpdateInventoryDefaultsAsync(reorderPoint);
                 SidebarUserName.Text = _accountSettings.Name;
                 TopBarUserName.Text = _accountSettings.Name;
@@ -439,6 +488,7 @@ public partial class MainWindow
                     ? "S"
                     : _accountSettings.Name.Trim()[..1].ToUpperInvariant();
                 SetWorkspaceStatus("Profile and preferences saved.");
+                BuildSettingsPage();
             }
             catch (StockWiseApiException error)
             {
@@ -540,7 +590,7 @@ public partial class MainWindow
         });
         dangerZonePanel.Children.Add(new TextBlock
         {
-            Text = "Permanently deactivate your account. This cannot be undone.",
+            Text = "Permanently deactivate your account. First transfer ownership of or delete every organization you own. Historical records are retained.",
             Foreground = (System.Windows.Media.Brush)Application.Current.FindResource("MutedBrush"),
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 4, 0, 8)
@@ -549,6 +599,22 @@ public partial class MainWindow
         dangerZonePanel.Children.Add(accountActions);
         AddButton(accountActions, "Delete my account", async (_, _) =>
         {
+            var ownedOrganizations = _organizations
+                .Where(organization => organization.Role.Equals(
+                    "owner", StringComparison.OrdinalIgnoreCase))
+                .Select(organization => organization.OrganizationName)
+                .ToArray();
+            if (ownedOrganizations.Length > 0)
+            {
+                MessageBox.Show(
+                    this,
+                    "Before deleting your account, transfer ownership of or delete every organization you own:\n\n"
+                        + string.Join("\n", ownedOrganizations),
+                    "Organization ownership required",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+                return;
+            }
             if (MessageBox.Show(
                 this,
                 "Permanently deactivate your StockWise account? This cannot be undone.",
@@ -675,9 +741,38 @@ public partial class MainWindow
             AddButton(organizationActions, "Delete organization", async (_, _) =>
             {
                 var organization = RequireOrganization();
+                try
+                {
+                    var members = await _apiClient!.GetOrganizationMembersAsync(
+                        organization.OrganizationId);
+                    var otherActiveMembers = members
+                        .Where(member =>
+                            member.Status.Equals("Active", StringComparison.OrdinalIgnoreCase)
+                            && !member.Email.Equals(
+                                _account!.Email,
+                                StringComparison.OrdinalIgnoreCase))
+                        .Select(member => member.Email)
+                        .ToArray();
+                    if (otherActiveMembers.Length > 0)
+                    {
+                        MessageBox.Show(
+                            this,
+                            "Remove all other active members before deleting this organization. You must be the only active member.\n\n"
+                                + string.Join("\n", otherActiveMembers),
+                            "Organization still has members",
+                            MessageBoxButton.OK,
+                            MessageBoxImage.Information);
+                        return;
+                    }
+                }
+                catch (StockWiseApiException error)
+                {
+                    SetWorkspaceStatus(error.Message);
+                    return;
+                }
                 if (MessageBox.Show(
                     this,
-                    $"Permanently delete {organization.OrganizationName} and its inventory, history, members, and orders?",
+                    $"Permanently delete {organization.OrganizationName} and its inventory, history, invitations, and orders? You must be its only active member.",
                     "Delete organization",
                     MessageBoxButton.YesNo,
                     MessageBoxImage.Warning) != MessageBoxResult.Yes)

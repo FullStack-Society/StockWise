@@ -63,6 +63,37 @@ public partial class MainWindow
         root.Children.Add(actions);
         AddButton(actions, "Invite user", async (_, _) => await InviteMemberAsync(), true);
         var grid = CreateDataGrid();
+        var memberRowStyle = new Style(
+            typeof(DataGridRow),
+            Application.Current.FindResource(typeof(DataGridRow)) as Style);
+        memberRowStyle.Setters.Add(new Setter(DataGridRow.CursorProperty, System.Windows.Input.Cursors.Hand));
+        memberRowStyle.Setters.Add(new Setter(DataGridRow.BorderThicknessProperty, new Thickness(2, 0, 0, 0)));
+        memberRowStyle.Setters.Add(new Setter(DataGridRow.BorderBrushProperty, System.Windows.Media.Brushes.Transparent));
+        memberRowStyle.Triggers.Add(new Trigger
+        {
+            Property = DataGridRow.IsMouseOverProperty,
+            Value = true,
+            Setters =
+            {
+                new Setter(DataGridRow.BackgroundProperty,
+                    new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(0x40, 0xE0, 0x7A, 0x2E))),
+                new Setter(DataGridRow.BorderBrushProperty,
+                    Application.Current.FindResource("AccentBrush"))
+            }
+        });
+        memberRowStyle.Triggers.Add(new Trigger
+        {
+            Property = DataGridRow.IsSelectedProperty,
+            Value = true,
+            Setters =
+            {
+                new Setter(DataGridRow.BackgroundProperty,
+                    new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(0x68, 0xE0, 0x7A, 0x2E))),
+                new Setter(DataGridRow.BorderBrushProperty,
+                    Application.Current.FindResource("AccentBrush"))
+            }
+        });
+        grid.RowStyle = memberRowStyle;
         AddColumn(grid, "NAME", nameof(OrganizationMemberInfo.FullName));
         AddColumn(grid, "EMAIL", nameof(OrganizationMemberInfo.Email));
         AddColumn(grid, "ROLE", nameof(OrganizationMemberInfo.Role));
@@ -153,7 +184,18 @@ public partial class MainWindow
         var membersCard = new StackPanel();
         var memberListCard = CreateWorkspaceCard(membersCard);
         root.Children.Add(memberListCard);
-        grid.MinHeight = 300;
+        grid.MinHeight = 0;
+        grid.MaxHeight = 420;
+        root.PreviewMouseDown += (_, args) =>
+        {
+            var source = args.OriginalSource as DependencyObject;
+            var clickedRow = ItemsControl.ContainerFromElement(grid, source) is DataGridRow;
+            var clickedAction = selectionActions.Any(button => IsInsideElement(source, button));
+            if (!clickedRow && !clickedAction)
+            {
+                grid.UnselectAll();
+            }
+        };
         membersCard.Children.Add(grid);
         var footer = new DockPanel { Margin = new Thickness(0, 2, 0, 0) };
         membersCard.Children.Add(footer);
@@ -284,7 +326,9 @@ public partial class MainWindow
             Title = "Add User",
             Owner = this,
             Width = 430,
-            Height = 430,
+            MinHeight = 320,
+            MaxHeight = 460,
+            SizeToContent = SizeToContent.Height,
             ResizeMode = ResizeMode.NoResize,
             WindowStartupLocation = WindowStartupLocation.CenterOwner
         };
@@ -301,7 +345,7 @@ public partial class MainWindow
             Text = "Invite by email, even if they haven’t signed up yet. They’ll see the invitation in StockWise after registering with this email.",
             Foreground = System.Windows.Media.Brushes.LightGray,
             TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(0, 4, 0, 16)
+            Margin = new Thickness(0, 4, 0, 10)
         });
         panel.Children.Add(new TextBlock
         {
@@ -322,7 +366,7 @@ public partial class MainWindow
             Text = "ROLE",
             FontSize = 10,
             FontWeight = FontWeights.SemiBold,
-            Margin = new Thickness(0, 12, 0, 4)
+            Margin = new Thickness(0, 8, 0, 4)
         });
         var rolePicker = new ComboBox
         {
@@ -353,14 +397,15 @@ public partial class MainWindow
         {
             Foreground = System.Windows.Media.Brushes.OrangeRed,
             TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(0, 8, 0, 0)
+            Margin = new Thickness(0, 6, 0, 0),
+            MinHeight = 18
         };
         panel.Children.Add(errorText);
         var actions = new StackPanel
         {
             Orientation = Orientation.Horizontal,
             HorizontalAlignment = HorizontalAlignment.Right,
-            Margin = new Thickness(0, 16, 0, 0)
+            Margin = new Thickness(0, 10, 0, 0)
         };
         panel.Children.Add(actions);
         var cancel = new Button

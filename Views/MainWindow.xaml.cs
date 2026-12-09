@@ -48,6 +48,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        ApplyWorkspaceTheme("dark");
 
         var workArea = SystemParameters.WorkArea;
         MinWidth = Math.Min(MinWidth, workArea.Width);
@@ -58,9 +59,42 @@ public partial class MainWindow : Window
         Left = workArea.Left + (workArea.Width - Width) / 2;
         Top = workArea.Top + (workArea.Height - Height) / 2;
         ToggleFullScreen();
+        Loaded += MainWindow_OnLoaded;
         _presenceTimer.Interval = TimeSpan.FromSeconds(30);
         _presenceTimer.Tick += PresenceTimer_OnTick;
         Closed += (_, _) => _presenceTimer.Stop();
+    }
+
+    private async void MainWindow_OnLoaded(object sender, RoutedEventArgs e)
+    {
+        Loaded -= MainWindow_OnLoaded;
+        var session = RememberedSessionStore.Load();
+        if (session is null) return;
+
+        _apiClient?.Dispose();
+        _apiClient = new StockWiseApiClient(ApiServerUrl);
+        _apiClient.RestoreAccessToken(session.AccessToken, session.Email);
+        _account = new AccountInfo { Email = session.Email, Name = session.Email };
+        try
+        {
+            await _apiClient.GetOrganizationsAsync(session.Email);
+            await LoadOrganizationsAsync(session.Email);
+        }
+        catch (Exception error) when (error is StockWiseApiException or ArgumentException)
+        {
+            if (error is StockWiseApiException
+                && error.Message.Contains("session has expired", StringComparison.OrdinalIgnoreCase))
+            {
+                RememberedSessionStore.Clear();
+            }
+            _apiClient.Dispose();
+            _apiClient = null;
+            _account = null;
+            LoginView.Visibility = Visibility.Visible;
+            LoginMessage.Text = error.Message.Contains("session has expired", StringComparison.OrdinalIgnoreCase)
+                ? "Your saved session expired. Sign in again."
+                : "Couldn't verify the saved session. Check your connection, then sign in again.";
+        }
     }
 
     private void ToggleFullScreen()

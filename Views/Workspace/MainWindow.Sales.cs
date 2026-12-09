@@ -65,12 +65,18 @@ public partial class MainWindow
         Grid.SetColumn(headerCount, 1);
         salesEyebrow.Children.Add(headerCount);
         root.Children.Insert(0, salesEyebrow);
-        var columns = new Grid();
+        var columns = new Grid { HorizontalAlignment = HorizontalAlignment.Stretch };
+        columns.SetBinding(FrameworkElement.WidthProperty, new Binding(nameof(FrameworkElement.ActualWidth))
+        {
+            Source = SalesPage
+        });
         columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.4, GridUnitType.Star) });
         columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.8, GridUnitType.Star), MinWidth = 310 });
         root.Children.Add(columns);
 
-        var productsPanel = new StackPanel();
+        var productsPanel = new Grid();
+        productsPanel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        productsPanel.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         var productsCard = CreateWorkspaceCard(productsPanel, new Thickness(0, 0, 8, 0));
         Grid.SetColumn(productsCard, 0);
         columns.Children.Add(productsCard);
@@ -141,15 +147,21 @@ public partial class MainWindow
         var catalogScroll = new ScrollViewer
         {
             Content = catalogRows,
-            MinHeight = 300,
+            MinHeight = 72,
             MaxHeight = 460,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
         };
+        Grid.SetRow(catalogScroll, 1);
         void SizeCatalogRows()
         {
-            var width = productsPanel.ActualWidth;
+            var width = productsCard.ActualWidth
+                - productsCard.Padding.Left
+                - productsCard.Padding.Right
+                - productsCard.BorderThickness.Left
+                - productsCard.BorderThickness.Right;
             if (width <= 0)
             {
                 return;
@@ -162,10 +174,8 @@ public partial class MainWindow
                 row.Width = width;
             }
         }
-        catalogScroll.SizeChanged += (_, _) => SizeCatalogRows();
-        catalogScroll.Loaded += (_, _) => SizeCatalogRows();
-        productsPanel.SizeChanged += (_, _) => SizeCatalogRows();
         productsCard.SizeChanged += (_, _) => SizeCatalogRows();
+        productsCard.Loaded += (_, _) => SizeCatalogRows();
         productsPanel.Children.Add(catalogScroll);
         var available = _products.Where(product => product.Quantity > 0).ToList();
 
@@ -198,7 +208,7 @@ public partial class MainWindow
             Content = cartRows,
             MinHeight = 90,
             MaxHeight = 260,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
         };
         cartPanel.Children.Add(cartScroll);

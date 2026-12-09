@@ -93,7 +93,9 @@ domain. The project automatically includes these nested C# files.
 
 1. Start the StockWise API using the setup steps in
    [StockWise Web](../StockWise_web/README.md).
-2. From this folder, run:
+2. In VS Code, choose **StockWise Desktop** in Run and Debug and press F5.
+   The workspace launch configuration builds and starts the desktop app.
+   Alternatively, from this folder, run:
 
    ```powershell
    dotnet run --project StockWise.Desktop.csproj

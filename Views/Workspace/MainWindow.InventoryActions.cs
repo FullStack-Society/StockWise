@@ -45,7 +45,7 @@ public partial class MainWindow
         var scroll = new ScrollViewer
         {
             Content = form,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
         };
         DockPanel.SetDock(scroll, Dock.Top);

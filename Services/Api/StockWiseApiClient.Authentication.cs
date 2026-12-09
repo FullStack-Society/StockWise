@@ -43,6 +43,27 @@ public sealed partial class StockWiseApiClient
         await SendAsync<ApiMessageResponse>(request);
     }
 
+    public async Task<bool> RegistrationEmailExistsAsync(string email)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "api/auth/register/check");
+        request.Content = JsonContent(new { email });
+        var response = await SendAsync<RegistrationEmailCheckResponse>(request);
+        return response.Exists;
+    }
+
+    public async Task CheckGoogleRegistrationAsync(string credential, string nonce)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "api/auth/google");
+        request.Content = JsonContent(new
+        {
+            credential,
+            nonce,
+            device_id = Guid.NewGuid().ToString("N"),
+            mode = "register"
+        });
+        await SendAsync<LoginResponse>(request);
+    }
+
     public async Task<ApiMessageResponse> ResendRegistrationCodeAsync(string email)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, "api/auth/register/resend");

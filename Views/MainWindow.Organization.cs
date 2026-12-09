@@ -17,6 +17,18 @@ public partial class MainWindow
         }
 
         _account = response.User;
+        if (RememberMeCheckBox.IsChecked == true)
+        {
+            var lifetime = response.ExpiresIn > 0 ? response.ExpiresIn : 7 * 24 * 60 * 60;
+            RememberedSessionStore.Save(new RememberedSession(
+                email.Trim().ToLowerInvariant(),
+                response.AccessToken,
+                DateTimeOffset.UtcNow.AddSeconds(lifetime)));
+        }
+        else
+        {
+            RememberedSessionStore.Clear();
+        }
         _challengeToken = null;
         PasswordBox.Clear();
         TwoFactorCodeBox.Clear();
@@ -48,13 +60,38 @@ public partial class MainWindow
                 _activeOrganization = null;
                 SetNotificationBadge(0);
                 OrganizationComboBox.ItemsSource = null;
+                OrganizationComboBox.Visibility = Visibility.Collapsed;
+                DashboardNavButton.Visibility = Visibility.Collapsed;
+                InventoryNavButton.Visibility = Visibility.Collapsed;
+                OrdersNavButton.Visibility = Visibility.Collapsed;
+                SalesNavButton.Visibility = Visibility.Collapsed;
+                ReportsNavButton.Visibility = Visibility.Collapsed;
+                UsersNavButton.Visibility = Visibility.Collapsed;
+                SettingsNavButton.Visibility = Visibility.Visible;
+                TopBarUserName.Text = _account?.Name ?? email;
+                TopBarUserRole.Text = "Create or join an organization";
+                TopBarInitials.Text = string.IsNullOrWhiteSpace(_account?.Name)
+                    ? email[..1].ToUpperInvariant()
+                    : _account.Name.Trim()[..1].ToUpperInvariant();
+                SettingsEmailBox.Text = email;
                 LoginView.Visibility = Visibility.Collapsed;
-                WorkspaceView.Visibility = Visibility.Collapsed;
-                OrganizationSetupView.Visibility = Visibility.Visible;
-                OrganizationNameBox.Focus();
+                OrganizationSetupView.Visibility = Visibility.Collapsed;
+                WorkspaceView.Visibility = Visibility.Visible;
+                _activePage = "Settings";
+                ShowWorkspacePage(SettingsPage);
+                await LoadSettingsPageAsync();
+                WorkspaceStatus.Text = "Create or join an organization to unlock the workspace.";
                 return;
             }
 
+            DashboardNavButton.Visibility = Visibility.Visible;
+            InventoryNavButton.Visibility = Visibility.Visible;
+            OrdersNavButton.Visibility = Visibility.Visible;
+            SalesNavButton.Visibility = Visibility.Visible;
+            ReportsNavButton.Visibility = Visibility.Visible;
+            UsersNavButton.Visibility = Visibility.Visible;
+            SettingsNavButton.Visibility = Visibility.Visible;
+            OrganizationComboBox.Visibility = Visibility.Visible;
             _changingOrganization = true;
             OrganizationComboBox.ItemsSource = organizations;
             var selectedOrganization = organizations.FirstOrDefault(organization =>
@@ -182,6 +219,7 @@ public partial class MainWindow
 
     private void SignOutButton_OnClick(object sender, RoutedEventArgs e)
     {
+        RememberedSessionStore.Clear();
         _organizationLoadVersion++;
         _presenceTimer.Stop();
         _memberLoginOrganizations.Clear();
@@ -192,8 +230,17 @@ public partial class MainWindow
         _account = null;
         _activeOrganization = null;
         _accountSettings = null;
+        ApplyWorkspaceTheme("dark");
         _accountSecurityStatus = null;
         _organizations = [];
+        OrganizationComboBox.Visibility = Visibility.Visible;
+        DashboardNavButton.Visibility = Visibility.Visible;
+        InventoryNavButton.Visibility = Visibility.Visible;
+        OrdersNavButton.Visibility = Visibility.Visible;
+        SalesNavButton.Visibility = Visibility.Visible;
+        ReportsNavButton.Visibility = Visibility.Visible;
+        UsersNavButton.Visibility = Visibility.Visible;
+        SettingsNavButton.Visibility = Visibility.Visible;
         _inventoryDefaults = null;
         _securityPrivacyPreferences = null;
         _usageAnalyticsEnabled = null;

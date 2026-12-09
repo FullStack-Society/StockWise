@@ -148,7 +148,8 @@ public partial class MainWindow
         var grid = CreateDataGrid();
         grid.SelectionMode = DataGridSelectionMode.Extended;
         grid.SelectionUnit = DataGridSelectionUnit.FullRow;
-        grid.MinHeight = 310;
+        grid.MinHeight = 0;
+        grid.MaxHeight = 420;
         AddColumn(grid, "PRODUCT", nameof(ProductInfo.ProductName), width: new DataGridLength(2, DataGridLengthUnitType.Star));
         AddColumn(grid, "SKU", nameof(ProductInfo.Sku));
         AddColumn(grid, "CATEGORY", nameof(ProductInfo.CategoryDisplay));
@@ -158,6 +159,24 @@ public partial class MainWindow
         AddColumn(grid, "STATUS", nameof(ProductInfo.StockStatus));
         root.Children.Add(CreateWorkspaceCard(grid));
         _workspaceInventoryGrid = grid;
+        var selectionActionButtons = new[]
+        {
+            editSelectedButton,
+            deleteSelectedButton,
+            issueStockButton,
+            adjustStockButton,
+            stocktakeButton
+        };
+        root.PreviewMouseDown += (_, args) =>
+        {
+            var source = args.OriginalSource as DependencyObject;
+            var clickedProduct = ItemsControl.ContainerFromElement(grid, source) is DataGridRow;
+            var clickedSelectionAction = selectionActionButtons.Any(button => IsInsideElement(source, button));
+            if (!clickedProduct && !clickedSelectionAction)
+            {
+                grid.UnselectAll();
+            }
+        };
 
         var stats = new UniformGrid { Columns = 3, Margin = new Thickness(0, 12, 0, 0) };
         root.Children.Add(stats);
@@ -165,12 +184,14 @@ public partial class MainWindow
             stats,
             "INVENTORY VALUE",
             _products.Sum(product => product.Quantity * product.Price).ToString("C2"),
-            "Current on-hand value");
+            "Current on-hand value",
+            blackBackground: true);
         AddDashboardCard(
             stats,
             "NEEDS RESTOCK",
             _products.Count(product => product.Quantity <= product.ReorderPoint).ToString("N0"),
-            "At or below reorder point");
+            "At or below reorder point",
+            blackBackground: true);
         var latestUpdate = _products
             .Select(product => DateTime.TryParse(
                 product.UpdatedAt,
@@ -184,7 +205,7 @@ public partial class MainWindow
         var lastUpdate = latestUpdate == DateTime.MinValue
             ? "No data"
             : latestUpdate.ToString("g", CultureInfo.CurrentCulture);
-        AddDashboardCard(stats, "LAST STOCK UPDATE", lastUpdate, "Most recent product change");
+        AddDashboardCard(stats, "LAST STOCK UPDATE", lastUpdate, "Most recent product change", blackBackground: true);
 
         void ApplyFilters()
         {

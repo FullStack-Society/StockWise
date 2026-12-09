@@ -11,7 +11,8 @@ namespace StockWise.Desktop.Services;
 
 internal sealed class GoogleOAuthClient(string clientId, StockWiseApiClient apiClient)
 {
-    public async Task<GoogleOAuthCredential> AuthenticateAsync()
+    public async Task<GoogleOAuthCredential> AuthenticateAsync(
+        CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(clientId))
         {
@@ -19,7 +20,9 @@ internal sealed class GoogleOAuthClient(string clientId, StockWiseApiClient apiC
         }
 
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
-        var cancellationToken = timeout.Token;
+        using var linkedCancellation = CancellationTokenSource.CreateLinkedTokenSource(
+            timeout.Token,
+            cancellationToken);
         var state = CreateRandomValue(32);
         var nonce = CreateRandomValue(32);
         var codeVerifier = CreateRandomValue(64);
@@ -47,15 +50,20 @@ internal sealed class GoogleOAuthClient(string clientId, StockWiseApiClient apiC
             throw new GoogleOAuthException("Couldn't open your browser for Google sign-in.", error);
         }
 
-        var callbackTask = WaitForCallbackAsync(listener, state, cancellationToken);
+        var callbackTask = WaitForCallbackAsync(listener, state, linkedCancellation.Token);
         try
         {
             var authorizationCode = await callbackTask;
+            cancellationToken.ThrowIfCancellationRequested();
             return await ExchangeCodeAsync(
                 authorizationCode,
                 redirectUri,
                 codeVerifier,
                 nonce);
+        }
+        catch (OperationCanceledException error) when (cancellationToken.IsCancellationRequested)
+        {
+            throw new GoogleOAuthException("Google sign-in was canceled. You can try again.", error);
         }
         catch (OperationCanceledException error) when (timeout.IsCancellationRequested)
         {

@@ -173,19 +173,20 @@ public partial class MainWindow
             FontSize = 15,
             FontWeight = FontWeights.SemiBold
         });
-        movement.Children.Add(new TextBlock
+        var movementSubtitle = new TextBlock
         {
-            Text = $"Last {days} days · units received and issued with estimated received value",
+            Text = $"Daily units received and issued, with estimated selling value · {_accountSettings?.Timezone ?? TimeZoneInfo.Local.Id}",
             FontSize = 10,
             Foreground = System.Windows.Media.Brushes.LightGray,
             Margin = new Thickness(0, 3, 0, 6)
-        });
+        };
+        movement.Children.Add(movementSubtitle);
         var movementLegend = new WrapPanel { Margin = new Thickness(0, 0, 0, 2) };
         foreach (var (label, color) in new[]
         {
-            ("Received · units", System.Windows.Media.Brushes.Orange),
-            ("Issued · units", System.Windows.Media.Brushes.LightSkyBlue),
-            ("Received · value", System.Windows.Media.Brushes.MediumSeaGreen)
+            ("Received · units", System.Windows.Media.Brushes.LightGray),
+            ("Issued · units", System.Windows.Media.Brushes.LightGray),
+            ($"Received selling value · {_accountSettings?.Currency ?? "USD"}", System.Windows.Media.Brushes.Tan)
         })
         {
             var legendItem = new StackPanel
@@ -195,12 +196,19 @@ public partial class MainWindow
             };
             legendItem.Children.Add(new Border
             {
-                Width = 12,
+                Width = 18,
                 Height = 3,
                 Background = color,
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(0, 0, 5, 0)
             });
+            if (label.StartsWith("Issued", StringComparison.Ordinal))
+            {
+                var indicator = (Border)legendItem.Children[0];
+                indicator.Background = System.Windows.Media.Brushes.Transparent;
+                indicator.BorderBrush = System.Windows.Media.Brushes.LightGray;
+                indicator.BorderThickness = new Thickness(0, 1, 0, 0);
+            }
             legendItem.Children.Add(new TextBlock
             {
                 Text = label,
@@ -209,28 +217,65 @@ public partial class MainWindow
             });
             movementLegend.Children.Add(legendItem);
         }
-        movement.Children.Add(movementLegend);
         var movementControls = new WrapPanel { Margin = new Thickness(0, 8, 0, 4) };
         movement.Children.Add(movementControls);
+        movement.Children.Add(movementLegend);
         var groupBy = "Day";
         var zoom = 1d;
         var chartHost = new StackPanel();
         movement.Children.Add(chartHost);
-        var groupByBox = new ComboBox
+        var groupButtons = new Dictionary<string, Button>(StringComparer.Ordinal);
+        void UpdateMovementGroupButtons()
         {
-            ItemsSource = new[] { "Day", "Week", "Month", "Year" },
-            SelectedItem = groupBy,
-            Width = 100,
-            MinHeight = 30,
-            Margin = new Thickness(0, 0, 8, 6)
+            foreach (var (option, button) in groupButtons)
+            {
+                var isSelected = option == groupBy;
+                button.BorderBrush = isSelected
+                    ? (System.Windows.Media.Brush)Application.Current.FindResource("AccentBrush")
+                    : (System.Windows.Media.Brush)Application.Current.FindResource("BorderBrush");
+                button.Foreground = isSelected
+                    ? (System.Windows.Media.Brush)Application.Current.FindResource("AccentBrush")
+                    : System.Windows.Media.Brushes.LightGray;
+                button.Background = isSelected
+                    ? (System.Windows.Media.Brush)Application.Current.FindResource("AccentSoftBrush")
+                    : System.Windows.Media.Brushes.Transparent;
+            }
+        }
+        var zoomLabel = new TextBlock
+        {
+            Text = "100%",
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(4, 0, 0, 6)
         };
-        movementControls.Children.Add(groupByBox);
+        foreach (var option in new[] { "Day", "Week", "Month", "Year" })
+        {
+            var button = new Button
+            {
+                Content = option,
+                MinHeight = 26,
+                Padding = new Thickness(9, 3, 9, 3),
+                Margin = new Thickness(0, 0, 5, 6),
+                Background = System.Windows.Media.Brushes.Transparent,
+                BorderBrush = (System.Windows.Media.Brush)Application.Current.FindResource("BorderBrush")
+            };
+            groupButtons.Add(option, button);
+            movementControls.Children.Add(button);
+            button.Click += (_, _) =>
+            {
+                groupBy = option;
+                movementSubtitle.Text = $"{option} units received and issued, with estimated selling value · {_accountSettings?.Timezone ?? TimeZoneInfo.Local.Id}";
+                UpdateMovementGroupButtons();
+                RenderMovementChart();
+            };
+        }
+        UpdateMovementGroupButtons();
         var zoomOutButton = new Button
         {
             Content = "+",
             ToolTip = "Zoom out to show higher values",
             MinWidth = 32,
             MinHeight = 30,
+            Padding = new Thickness(0),
             Margin = new Thickness(0, 0, 4, 6)
         };
         var zoomInButton = new Button
@@ -239,19 +284,17 @@ public partial class MainWindow
             ToolTip = "Zoom in vertically",
             MinWidth = 32,
             MinHeight = 30,
+            Padding = new Thickness(0),
             Margin = new Thickness(0, 0, 4, 6)
         };
         var resetZoomButton = new Button
         {
-            Content = "Reset",
+            Content = "↻",
+            ToolTip = "Reset zoom",
+            MinWidth = 32,
             MinHeight = 30,
+            Padding = new Thickness(0),
             Margin = new Thickness(0, 0, 4, 6)
-        };
-        var zoomLabel = new TextBlock
-        {
-            Text = "100%",
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(4, 0, 0, 6)
         };
         movementControls.Children.Add(zoomOutButton);
         movementControls.Children.Add(zoomInButton);
@@ -263,6 +306,7 @@ public partial class MainWindow
             chartHost.Children.Clear();
             zoomLabel.Text = $"{zoom * 100:0}%";
             var points = GetReportMovementPoints(report, groupBy);
+            movementSubtitle.Text = $"{groupBy} units received and issued, with estimated selling value · {_accountSettings?.Timezone ?? TimeZoneInfo.Local.Id}";
             if (points.Count == 0)
             {
                 chartHost.Children.Add(new TextBlock
@@ -274,12 +318,12 @@ public partial class MainWindow
                 return;
             }
 
-            var chartWidth = Math.Min(8192d, Math.Max(560d, 70d + points.Count * 28d));
-            const double chartHeight = 220;
-            const double left = 44;
-            const double rightPadding = 12;
-            const double top = 14;
-            const double bottom = 184;
+            var chartWidth = Math.Min(8192d, Math.Max(1000d, 112d + Math.Max(0, points.Count - 1) * 48d));
+            const double chartHeight = 250;
+            const double left = 24;
+            const double rightPadding = 24;
+            const double top = 28;
+            const double bottom = 202;
             var plotWidth = chartWidth - left - rightPadding;
             var plotHeight = bottom - top;
             var unitsMaximum = Math.Max(1, points.Max(point =>
@@ -288,15 +332,18 @@ public partial class MainWindow
             var canvas = new Canvas
             {
                 Width = chartWidth,
-                Height = chartHeight
+                Height = chartHeight,
+                Background = System.Windows.Media.Brushes.Transparent
             };
+            var leftAxis = new Canvas { Width = 48, Height = chartHeight };
+            var rightAxis = new Canvas { Width = 68, Height = chartHeight };
             for (var step = 0; step <= 3; step++)
             {
                 var y = top + plotHeight * step / 3;
                 canvas.Children.Add(new Line
                 {
-                    X1 = left,
-                    X2 = chartWidth - rightPadding,
+                    X1 = 0,
+                    X2 = chartWidth,
                     Y1 = y,
                     Y2 = y,
                     Stroke = (System.Windows.Media.Brush)Application.Current.FindResource("BorderBrush"),
@@ -311,7 +358,16 @@ public partial class MainWindow
                 };
                 Canvas.SetLeft(axisLabel, 0);
                 Canvas.SetTop(axisLabel, y - 7);
-                canvas.Children.Add(axisLabel);
+                leftAxis.Children.Add(axisLabel);
+                var valueAxisLabel = new TextBlock
+                {
+                    Text = FormatCompactCurrency(valueMaximum * (3 - step) / 3),
+                    FontSize = 9,
+                    Foreground = System.Windows.Media.Brushes.LightGray
+                };
+                Canvas.SetLeft(valueAxisLabel, 4);
+                Canvas.SetTop(valueAxisLabel, y - 7);
+                rightAxis.Children.Add(valueAxisLabel);
             }
 
             Point GetPoint(int index, decimal value, decimal maximum)
@@ -323,7 +379,7 @@ public partial class MainWindow
                 return new Point(x, y);
             }
 
-            void AddSeries(Func<ReportMovementPoint, decimal> valueSelector, decimal maximum, System.Windows.Media.Brush brush)
+            void AddSeries(Func<ReportMovementPoint, decimal> valueSelector, decimal maximum, System.Windows.Media.Brush brush, bool dashed = false)
             {
                 if (points.Count == 0)
                 {
@@ -334,6 +390,7 @@ public partial class MainWindow
                 {
                     Stroke = brush,
                     StrokeThickness = 2,
+                    StrokeDashArray = dashed ? new System.Windows.Media.DoubleCollection { 1, 3 } : null,
                     Points = new System.Windows.Media.PointCollection(points
                         .Select((point, index) => GetPoint(index, valueSelector(point), maximum)))
                 };
@@ -356,11 +413,15 @@ public partial class MainWindow
             }
 
             AddSeries(point => point.UnitsReceived, unitsMaximum, System.Windows.Media.Brushes.Orange);
-            AddSeries(point => point.UnitsIssued, unitsMaximum, System.Windows.Media.Brushes.LightSkyBlue);
-            AddSeries(point => point.ReceivedValue, valueMaximum, System.Windows.Media.Brushes.MediumSeaGreen);
+            AddSeries(point => point.UnitsIssued, unitsMaximum, System.Windows.Media.Brushes.LightGray, dashed: true);
+            AddSeries(point => point.ReceivedValue, valueMaximum, System.Windows.Media.Brushes.Tan);
             var labelStep = Math.Max(1, (int)Math.Ceiling(points.Count / 10d));
-            for (var index = 0; index < points.Count; index += labelStep)
+            for (var index = 0; index < points.Count; index++)
             {
+                if (index % labelStep != 0 && index != points.Count - 1)
+                {
+                    continue;
+                }
                 var label = new TextBlock
                 {
                     Text = points[index].Label,
@@ -373,20 +434,89 @@ public partial class MainWindow
                 canvas.Children.Add(label);
             }
 
-            chartHost.Children.Add(new ScrollViewer
+            var chartScroller = new ScrollViewer
             {
                 Content = canvas,
                 Height = chartHeight,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
                 VerticalScrollBarVisibility = ScrollBarVisibility.Disabled
-            });
+            };
+            chartScroller.Loaded += (_, _) => chartScroller.Dispatcher.BeginInvoke(
+                System.Windows.Threading.DispatcherPriority.Loaded,
+                new Action(() =>
+                {
+                    chartScroller.UpdateLayout();
+                    chartScroller.ScrollToEnd();
+                    AutoHideScrollBars.KeepVisible(chartScroller, Orientation.Horizontal);
+                }));
+            var chartFrame = new Grid { Height = chartHeight };
+            chartFrame.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(48) });
+            chartFrame.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            chartFrame.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(68) });
+            chartFrame.Children.Add(leftAxis);
+            Grid.SetColumn(chartScroller, 1);
+            chartFrame.Children.Add(chartScroller);
+            Grid.SetColumn(rightAxis, 2);
+            chartFrame.Children.Add(rightAxis);
+            chartHost.Children.Add(chartFrame);
+
+            var hoverDate = new TextBlock { FontWeight = FontWeights.SemiBold };
+            var hoverReceived = new TextBlock();
+            var hoverIssued = new TextBlock();
+            var hoverValue = new TextBlock();
+            var hoverDetails = new Border
+            {
+                BorderBrush = (System.Windows.Media.Brush)Application.Current.FindResource("BorderBrush"),
+                BorderThickness = new Thickness(0),
+                Padding = new Thickness(10, 8, 10, 8),
+                Margin = new Thickness(0, 8, 0, 0),
+                Height = 42,
+                Opacity = 0,
+                IsHitTestVisible = false
+            };
+            var detailLayout = new WrapPanel();
+            foreach (var detail in new[] { hoverDate, hoverReceived, hoverIssued, hoverValue })
+            {
+                detail.Margin = new Thickness(0, 0, 16, 0);
+                detailLayout.Children.Add(detail);
+            }
+            hoverDetails.Child = detailLayout;
+            chartHost.Children.Add(hoverDetails);
+            canvas.MouseMove += (_, args) =>
+            {
+                var position = args.GetPosition(canvas);
+                var ratio = (position.X - left) / plotWidth;
+                var index = Math.Clamp(
+                    (int)Math.Round(ratio * (points.Count - 1)),
+                    0,
+                    points.Count - 1);
+                var point = points[index];
+                var dateFormat = _accountSettings?.DateFormat switch
+                {
+                    "dmy" => "dd/MM/yyyy",
+                    "ymd" => "yyyy/MM/dd",
+                    _ => "MM/dd/yyyy"
+                };
+                hoverDate.Text = groupBy switch
+                {
+                    "Week" => $"Week of {point.Date.ToString(dateFormat, CultureInfo.CurrentCulture)}",
+                    "Month" => point.Date.ToString("MMMM yyyy", CultureInfo.CurrentCulture),
+                    "Year" => point.Date.ToString("yyyy", CultureInfo.InvariantCulture),
+                    _ => point.Date.ToString(dateFormat, CultureInfo.CurrentCulture)
+                };
+                hoverReceived.Text = $"Received: {point.UnitsReceived:N0} units";
+                hoverIssued.Text = $"Issued: {point.UnitsIssued:N0} units";
+                hoverValue.Text = $"Estimated selling value: {point.ReceivedValue.ToString("C2", CultureInfo.CurrentCulture)}";
+                hoverDetails.BorderThickness = new Thickness(1);
+                hoverDetails.Opacity = 1;
+            };
+            canvas.MouseLeave += (_, _) =>
+            {
+                hoverDetails.BorderThickness = new Thickness(0);
+                hoverDetails.Opacity = 0;
+            };
         }
 
-        groupByBox.SelectionChanged += (_, _) =>
-        {
-            groupBy = groupByBox.SelectedItem?.ToString() ?? "Day";
-            RenderMovementChart();
-        };
         zoomOutButton.Click += (_, _) =>
         {
             zoom = Math.Min(zoom * 1.25, 3.8);
@@ -429,7 +559,7 @@ public partial class MainWindow
                 Value = group.Value,
                 Units = categoryUnits[group.Key]
             })
-            .OrderByDescending(group => group.Value)
+            .OrderBy(group => group.Name, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
         var useCategoryUnits = categories.Sum(item => item.Value) == 0;
         var totalCategoryValue = useCategoryUnits
@@ -444,45 +574,54 @@ public partial class MainWindow
             System.Windows.Media.Color.FromRgb(220, 110, 110),
             System.Windows.Media.Color.FromRgb(214, 189, 83)
         };
-        var categoryPanel = new StackPanel { Margin = new Thickness(8, 0, 0, 0) };
+        var categoryPanel = new Grid { Margin = new Thickness(8, 0, 0, 0) };
+        categoryPanel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        categoryPanel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        categoryPanel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        categoryPanel.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         var categoryCard = CreateWorkspaceCard(categoryPanel);
         Grid.SetColumn(categoryCard, 1);
         reportPanels.Children.Add(categoryCard);
-        categoryPanel.Children.Add(new TextBlock
+        var categoryTitle = new TextBlock
         {
             Text = "Inventory by Category",
             FontSize = 15,
             FontWeight = FontWeights.SemiBold
-        });
-        categoryPanel.Children.Add(new TextBlock
+        };
+        categoryPanel.Children.Add(categoryTitle);
+        var categorySubtitle = new TextBlock
         {
             Text = useCategoryUnits ? "Share by units in stock" : "Share by current inventory value",
             FontSize = 10,
             Foreground = System.Windows.Media.Brushes.LightGray,
             Margin = new Thickness(0, 3, 0, 6)
-        });
+        };
+        Grid.SetRow(categorySubtitle, 1);
+        categoryPanel.Children.Add(categorySubtitle);
         if (categories.Count == 0)
         {
-            categoryPanel.Children.Add(new TextBlock
+            var emptyCategoryText = new TextBlock
             {
                 Text = "No active inventory to summarize.",
                 Foreground = System.Windows.Media.Brushes.LightGray,
                 Height = 74,
                 VerticalAlignment = VerticalAlignment.Center
-            });
+            };
+            Grid.SetRow(emptyCategoryText, 2);
+            categoryPanel.Children.Add(emptyCategoryText);
         }
         else
         {
-            var donut = new Canvas { Width = 150, Height = 150 };
-            const double center = 75;
-            const double radius = 54;
+            var donut = new Canvas { Width = 210, Height = 210 };
+            const double center = 105;
+            const double radius = 82;
             var track = new Ellipse
             {
                 Width = radius * 2,
                 Height = radius * 2,
                 Stroke = new System.Windows.Media.SolidColorBrush(
                     System.Windows.Media.Color.FromArgb(42, 255, 255, 255)),
-                StrokeThickness = 14
+                StrokeThickness = 18
             };
             Canvas.SetLeft(track, center - radius);
             Canvas.SetTop(track, center - radius);
@@ -507,7 +646,7 @@ public partial class MainWindow
                         Width = radius * 2,
                         Height = radius * 2,
                         Stroke = color,
-                        StrokeThickness = 14,
+                        StrokeThickness = 18,
                         ToolTip = category.Name
                     };
                     Canvas.SetLeft(fullRing, center - radius);
@@ -542,7 +681,7 @@ public partial class MainWindow
                 {
                     Data = new System.Windows.Media.PathGeometry([figure]),
                     Stroke = color,
-                    StrokeThickness = 14,
+                    StrokeThickness = 18,
                     ToolTip = category.Name
                 });
                 accumulated += fraction;
@@ -569,13 +708,26 @@ public partial class MainWindow
             });
             var donutLayout = new Grid
             {
-                Width = 150,
-                Height = 150,
+                Width = 210,
+                Height = 210,
                 HorizontalAlignment = HorizontalAlignment.Center
             };
             donutLayout.Children.Add(donut);
             donutLayout.Children.Add(donutCenterLabel);
+            Grid.SetRow(donutLayout, 2);
             categoryPanel.Children.Add(donutLayout);
+
+            var categoryRows = new StackPanel();
+            var categoryScroll = new ScrollViewer
+            {
+                Content = categoryRows,
+                MaxHeight = 132,
+                VerticalAlignment = VerticalAlignment.Bottom,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
+            };
+            Grid.SetRow(categoryScroll, 3);
+            categoryPanel.Children.Add(categoryScroll);
 
             for (var index = 0; index < categories.Count; index++)
             {
@@ -628,7 +780,7 @@ public partial class MainWindow
                 };
                 Grid.SetColumn(valueText, 3);
                 row.Children.Add(valueText);
-                categoryPanel.Children.Add(row);
+                categoryRows.Children.Add(row);
             }
         }
 
@@ -697,7 +849,8 @@ public partial class MainWindow
         }
 
         var grid = CreateDataGrid();
-        grid.MinHeight = 300;
+        grid.MinHeight = 0;
+        grid.MaxHeight = 420;
         AddColumn(grid, "PRODUCT NAME", "Name", width: new DataGridLength(2, DataGridLengthUnitType.Star));
         AddColumn(grid, "UNITS ISSUED", "UnitsIssued");
         AddColumn(grid, "CURRENT STOCK", "Quantity");
@@ -750,17 +903,20 @@ public partial class MainWindow
             footerStats,
             "TRANSACTIONS · THIS MONTH",
             report.MonthlyTransactionCount.ToString("N0"),
-            "");
+            "",
+            blackBackground: true);
         AddDashboardCard(
             footerStats,
             "UNITS RECEIVED · THIS MONTH",
             report.MonthlyUnitsReceived.ToString("N0"),
-            "");
+            "",
+            blackBackground: true);
         AddDashboardCard(
             footerStats,
             "NET STOCK MOVEMENT · THIS MONTH",
             $"{(monthlyNet >= 0 ? "+" : "")}{monthlyNet:N0} units",
-            "");
+            "",
+            blackBackground: true);
         root.Children.Add(footerStats);
     }
 
@@ -844,7 +1000,26 @@ public partial class MainWindow
         return $"{(percent >= 0 ? "+" : "−")}{Math.Abs(percent):0.0}% vs previous period";
     }
 
-    private static List<ReportMovementPoint> GetReportMovementPoints(
+    private string FormatCompactCurrency(decimal value)
+    {
+        var currency = _accountSettings?.Currency ?? "USD";
+        var symbol = currency switch
+        {
+            "USD" => "$",
+            "PHP" => "₱",
+            "EUR" => "€",
+            _ => $"{currency} "
+        };
+        var absolute = Math.Abs(value);
+        var compact = absolute >= 1_000_000m
+            ? $"{value / 1_000_000m:N1}M"
+            : absolute >= 1_000m
+                ? $"{value / 1_000m:N1}K"
+                : value.ToString("N0", CultureInfo.CurrentCulture);
+        return symbol + compact;
+    }
+
+    private List<ReportMovementPoint> GetReportMovementPoints(
         InventoryReportInfo report,
         string groupBy)
     {
@@ -900,6 +1075,24 @@ public partial class MainWindow
                     movement.UnitsReceived,
                     movement.UnitsIssued,
                     movement.ReceivedValue));
+            }
+        }
+
+        if (groupBy == "Day" && points.Count > 0)
+        {
+            var lastDate = points.Keys.Max();
+            var firstDate = lastDate.AddDays(-364);
+            for (var date = firstDate; date <= lastDate; date = date.AddDays(1))
+            {
+                if (!points.ContainsKey(date))
+                {
+                    points[date] = new ReportMovementPoint(
+                        date,
+                        date.ToString("MM/dd", CultureInfo.CurrentCulture),
+                        0,
+                        0,
+                        0);
+                }
             }
         }
 

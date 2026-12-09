@@ -30,7 +30,10 @@ public partial class MainWindow
         }
         catch (StockWiseApiException error)
         {
-            var root = BeginPage(DashboardPage, "Dashboard", "Inventory and purchase activity at a glance.");
+            var root = BeginPage(
+                DashboardPage,
+                "Dashboard",
+                "Inventory and purchase activity at a glance.");
             root.Children.Add(new TextBlock { Text = error.Message, TextWrapping = TextWrapping.Wrap });
         }
     }
@@ -285,8 +288,41 @@ public partial class MainWindow
                 : (Timestamp: DateTime.MinValue, Title: "", Detail: "", Tag: ""))
                 .Where(alert => alert.Timestamp >= alertCutoff))
             .OrderByDescending(alert => alert.Timestamp)
-            .Take(10)
             .ToList();
+        var alertHeader = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };
+        alertHeader.Children.Add(new TextBlock
+        {
+            Text = "URGENT ALERTS",
+            FontSize = 9,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = System.Windows.Media.Brushes.LightGray,
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        var alertCount = new TextBlock
+        {
+            Text = alerts.Count.ToString(CultureInfo.CurrentCulture),
+            FontSize = 10,
+            Foreground = System.Windows.Media.Brushes.LightGray,
+            HorizontalAlignment = HorizontalAlignment.Right
+        };
+        DockPanel.SetDock(alertCount, Dock.Right);
+        alertHeader.Children.Add(alertCount);
+        right.Children.Add(new Border
+        {
+            BorderBrush = (System.Windows.Media.Brush)Application.Current.FindResource("BorderBrush"),
+            BorderThickness = new Thickness(0, 1, 0, 0),
+            Padding = new Thickness(0, 10, 0, 0),
+            Child = alertHeader
+        });
+        var alertScroll = new ScrollViewer
+        {
+            MaxHeight = 196,
+            MinHeight = 44,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            CanContentScroll = true,
+            Margin = new Thickness(0, 8, 0, 0)
+        };
         if (alerts.Count == 0)
         {
             alertRows.Children.Add(new TextBlock
@@ -330,15 +366,42 @@ public partial class MainWindow
             alertRow.Children.Add(tag);
             alertRows.Children.Add(new Border
             {
-                BorderBrush = (System.Windows.Media.Brush)Application.Current.FindResource("BorderBrush"),
-                BorderThickness = new Thickness(0, 1, 0, 0),
-                Padding = new Thickness(0, 6, 0, 0),
+                Background = new System.Windows.Media.SolidColorBrush(
+                    System.Windows.Media.Color.FromArgb(22, 224, 122, 46)),
+                BorderBrush = (System.Windows.Media.Brush)Application.Current.FindResource("AccentBrush"),
+                BorderThickness = new Thickness(2, 0, 0, 0),
+                Padding = new Thickness(7, 6, 7, 6),
                 Child = alertRow
             });
         }
-        right.Children.Add(alertRows);
-        AddButton(right, "View inventory", InventoryNavButton_OnClick);
-        AddButton(right, "View orders", OrdersNavButton_OnClick);
+        alertScroll.Content = alertRows;
+        right.Children.Add(alertScroll);
+        var inventoryLink = new Button
+        {
+            Content = "View inventory",
+            Foreground = (System.Windows.Media.Brush)Application.Current.FindResource("AccentBrush"),
+            Background = System.Windows.Media.Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Padding = new Thickness(0),
+            Margin = new Thickness(0, 8, 0, 0),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            FontSize = 10
+        };
+        inventoryLink.Click += InventoryNavButton_OnClick;
+        right.Children.Add(inventoryLink);
+        var ordersLink = new Button
+        {
+            Content = "View orders",
+            Foreground = (System.Windows.Media.Brush)Application.Current.FindResource("AccentBrush"),
+            Background = System.Windows.Media.Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Padding = new Thickness(0),
+            Margin = new Thickness(0, 3, 0, 0),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            FontSize = 10
+        };
+        ordersLink.Click += OrdersNavButton_OnClick;
+        right.Children.Add(ordersLink);
 
         var attentionPanel = new StackPanel();
         var attentionHeader = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
@@ -427,27 +490,34 @@ public partial class MainWindow
 
         var footer = new UniformGrid { Columns = 4, Margin = new Thickness(0, 16, 0, 0) };
         root.Children.Add(footer);
-        AddDashboardCard(footer, "PRODUCTS TRACKED", _products.Count.ToString("N0"), "Current inventory");
-        AddDashboardCard(footer, "ORDERS TRACKED", orders.Count.ToString("N0"), "Active purchase orders");
+        AddDashboardCard(footer, "PRODUCTS TRACKED", _products.Count.ToString("N0"), "Current inventory", blackBackground: true);
+        AddDashboardCard(footer, "ORDERS TRACKED", orders.Count.ToString("N0"), "Active purchase orders", blackBackground: true);
         var updatedAt = _products
             .Select(product => DateTime.TryParse(product.UpdatedAt, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var productUpdatedAt) ? productUpdatedAt : DateTime.MinValue)
             .DefaultIfEmpty(DateTime.MinValue)
             .Max();
-        AddDashboardCard(footer, "LAST INVENTORY UPDATE", updatedAt == DateTime.MinValue ? "No stock updates" : FormatRelativeTime(DateTime.UtcNow - updatedAt.ToUniversalTime()), "Most recent inventory change");
+        AddDashboardCard(footer, "LAST INVENTORY UPDATE", updatedAt == DateTime.MinValue ? "No stock updates" : FormatRelativeTime(DateTime.UtcNow - updatedAt.ToUniversalTime()), "Most recent inventory change", blackBackground: true);
         var orderValue = orders.Sum(order => order.Items.Sum(item => item.QuantityOrdered * item.UnitPrice));
-        AddDashboardCard(footer, "PURCHASE ORDER VALUE", orderValue.ToString("C2"), "Open and received orders");
+        AddDashboardCard(footer, "PURCHASE ORDER VALUE", orderValue.ToString("C2"), "Open and received orders", blackBackground: true);
     }
 
-    private static void AddDashboardCard(Panel panel, string title, string value, string note)
+    private static void AddDashboardCard(
+        Panel panel,
+        string title,
+        string value,
+        string note,
+        bool blackBackground = false)
     {
         var border = new Border
         {
-            Background = (System.Windows.Media.Brush)Application.Current.FindResource("SurfaceBrush"),
+            Background = (System.Windows.Media.Brush)Application.Current.FindResource(
+                blackBackground ? "MetricCardBrush" : "SurfaceBrush"),
             BorderBrush = (System.Windows.Media.Brush)Application.Current.FindResource("BorderBrush"),
             BorderThickness = new Thickness(1),
             Padding = new Thickness(14, 12, 14, 12),
             Margin = new Thickness(0, 0, 8, 8),
-            MinHeight = 88
+            MinHeight = 88,
+            VerticalAlignment = VerticalAlignment.Top
         };
         var content = new StackPanel();
         content.Children.Add(new TextBlock { Text = title, FontSize = 9, Foreground = System.Windows.Media.Brushes.LightGray, FontWeight = FontWeights.SemiBold });
