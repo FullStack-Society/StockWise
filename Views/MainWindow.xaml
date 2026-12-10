@@ -1,6 +1,7 @@
 <Window x:Class="StockWise.Desktop.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Icon="pack://application:,,,/Resources/stockwise.ico"
         Title="StockWise" Height="820" Width="1360" MinHeight="700" MinWidth="1000"
         WindowStartupLocation="CenterScreen" Background="{DynamicResource AppInkBrush}"
         Foreground="{DynamicResource PrimaryTextBrush}"

@@ -8,7 +8,11 @@ namespace StockWise.Desktop;
 
 public partial class MainWindow : Window
 {
+#if DEBUG
     private const string DefaultApiServerUrl = "http://127.0.0.1:8000";
+#else
+    private const string DefaultApiServerUrl = "https://application-ueeu.onrender.com";
+#endif
     private static string ApiServerUrl =>
         Environment.GetEnvironmentVariable("STOCKWISE_API_URL") ?? DefaultApiServerUrl;
 

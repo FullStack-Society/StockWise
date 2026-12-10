@@ -104,9 +104,9 @@ domain. The project automatically includes these nested C# files.
 3. Create an account in the desktop sign-in screen or sign in using an
    existing StockWise account.
 
-The desktop client uses `http://127.0.0.1:8000` by default, matching the API's
-default port. Set `STOCKWISE_API_URL` to override the API address when its
-`APP_PORT` differs.
+Debug builds use the local API at `http://127.0.0.1:8000`; Release builds use
+the production API at `https://application-ueeu.onrender.com`. Set
+`STOCKWISE_API_URL` to override the API address for either build.
 
 The client uses the API's mobile-client login contract to receive a signed
 bearer token. The token stays in memory for the current desktop session and is
