@@ -1,85 +1,114 @@
-# StockWise: Retail Inventory Management System
+# StockWise Desktop
 
-## Project Description
+StockWise Desktop is a native Windows WPF client built with C# and .NET 10. It
+connects to the existing StockWise Node API; it does not connect directly to
+PostgreSQL or require the web application's private API key.
 
-StockWise is a web-based retail inventory management system designed to help retail business owners and managers manage products and monitor stock levels efficiently. It aims to simplify inventory management by providing a centralized system for maintaining product records, tracking stock quantities, and identifying products that need restocking.
+## Features
 
-The system is intended for retail businesses that need a more organized way to manage their inventory and monitor product availability.
+- Register with a Gmail address and verify it using an emailed code.
+- Sign in with an existing StockWise email and password.
+- Sign in with Google using the system browser and a localhost OAuth callback.
+- Complete authenticator or recovery-code verification when two-factor
+  authentication is enabled.
+- Select, create, and manage organizations; review invitations and manage
+  members, roles, and ownership.
+- View dashboard activity, inventory summaries, low-stock alerts, and purchase
+  order summaries.
+- Search, filter, create, edit, and delete inventory products and categories;
+  import and export product CSV files; review movement history; adjust stock,
+  issue stock, and record stocktakes.
+- Create, edit, receive, and delete purchase orders, review their history, and
+  filter orders by date.
+- Build sales carts, scan UPCs with a keyboard-wedge scanner, complete cash,
+  card, or QR sales, and configure/view the merchant payment QR.
+- Generate and export inventory reports and review stock movement analytics.
+- Update account profile and preferences, change passwords, configure
+  two-factor authentication and privacy settings, update a profile picture,
+  and deactivate the account.
 
-## Objectives
+## Google sign-in configuration
 
-- Develop a web-based inventory management system for retail businesses.
-- Manage product information and inventory records.
-- Monitor current product stock quantities.
-- Track stock additions and deductions through inventory management functions.
-- Identify products that reach or fall below their minimum stock levels.
-- Provide secure user authentication and role-based access.
-- Store and manage inventory data using a centralized PostgreSQL database.
+Create a Google OAuth client of type **Desktop app**. Set its client ID as the
+`GOOGLE_DESKTOP_CLIENT_ID` in the API's `server/.env`. The desktop app reads
+this public client ID from the API, so it does not need its own `.env` file.
+The desktop uses it to request an authorization code, and the API exchanges
+that code for an ID token. Add the OAuth client secret as
+`GOOGLE_DESKTOP_CLIENT_SECRET` in the API's `server/.env`; it stays on the API
+and is never sent to or stored in the desktop app.
 
-## Scope and Limitations
+Restart the API after changing either value.
+Email registration also requires the API's email verification/SMTP settings.
 
-### Scope
+The sign-in uses the system browser, authorization code flow with PKCE, a
+one-time state and nonce, and a temporary loopback listener bound to
+`127.0.0.1`. The loopback listener closes after the Google callback or after
+five minutes.
 
-StockWise will focus on the following functions:
+## Web feature alignment
 
-- Product information management
-- Inventory stock monitoring
-- Recording stock additions and deductions
-- Minimum stock level monitoring
-- Low-stock alerts
-- Email and password authentication
-- Role-based access control
-- Centralized inventory data management
+The desktop provides native WPF workflows for the main web workspace features
+and uses the StockWise API for shared data and account actions. It retains a
+desktop-specific dark WPF layout. Camera-based barcode scanning and browser
+specific interactions are not available; USB/Bluetooth keyboard-wedge barcode
+scanners work through the UPC search field. Saved appearance preferences are
+stored by the API, but the WPF palette, density, date formatting, and currency
+display do not yet adapt to those settings.
 
-### Limitations
+## Project structure
 
-The system will not include the following features:
+```text
+StockWise_desktop/
+├── Models/
+│   └── Api/                         # API DTOs grouped by feature
+├── Resources/
+│   └── Theme.xaml                   # Shared colors and WPF control styles
+├── Services/
+│   ├── Api/                         # HTTP client and feature-specific API calls
+│   └── GoogleOAuthClient.cs         # Desktop Google OAuth flow
+├── Views/
+│   ├── MainWindow.xaml              # Application view and layout
+│   ├── MainWindow.xaml.cs           # Window initialization and shared state
+│   ├── MainWindow.Authentication.cs # Sign-in and 2FA interactions
+│   ├── MainWindow.Organization.cs   # Organization setup and selection
+│   ├── MainWindow.Workspace.cs      # Navigation and workspace loading
+│   └── Workspace/                   # Workspace pages split by feature
+│       ├── MainWindow.Dashboard.cs
+│       ├── MainWindow.Inventory*.cs
+│       ├── MainWindow.Orders.cs
+│       ├── MainWindow.Sales.cs
+│       ├── MainWindow.Reports.cs
+│       ├── MainWindow.Users.cs
+│       └── MainWindow.Settings.cs
+├── App.xaml                         # Application startup and shared resources
+└── StockWise.Desktop.csproj
+```
 
-- Full Point-of-Sale (POS) checkout and receipt generation
-- Online payment processing
-- Accounting and payroll management
-- Supplier marketplace
-- Advanced AI-based demand forecasting
-- Multi-branch inventory management
-- Automatic supplier ordering
-- Offline inventory updates and synchronization
+The window's partial code files are grouped by feature so authentication,
+organization selection, and each workspace workflow can be understood and
+maintained independently. API requests and response models are also split by
+domain. The project automatically includes these nested C# files.
 
-StockWise is designed for a single retail store and requires an internet connection to access the centralized inventory system.
+## Run locally
 
-## Technologies and Tools
+1. Start the StockWise API using the setup steps in
+   [StockWise Web](../StockWise_web/README.md).
+2. In VS Code, choose **StockWise Desktop** in Run and Debug and press F5.
+   The workspace launch configuration builds and starts the desktop app.
+   Alternatively, from this folder, run:
 
-### Frontend
-- HTML
-- CSS
-- JavaScript
+   ```powershell
+   dotnet run --project StockWise.Desktop.csproj
+   ```
 
-### Database
-- PostgreSQL
-- pgAdmin
+3. Create an account in the desktop sign-in screen or sign in using an
+   existing StockWise account.
 
-### Development Tools
-- Visual Studio Code
-- Postman
-- Git
-- GitHub
+Debug builds use the local API at `http://127.0.0.1:8000`; Release builds use
+the production API at `https://application-ueeu.onrender.com`. Set
+`STOCKWISE_API_URL` to override the API address for either build.
 
-### Backend
-- Framework and programming language: To be determined
-- API architecture: RESTful API
-
-## Hardware Requirements
-
-- Existing laptop or desktop computer
-- At least 8 GB RAM
-- Internet connection
-- Smartphone for testing, when needed
-
-## Project Status
-
-**Status:** Planning and Development
-
-The project is currently being prepared for implementation. The backend framework and programming language will be finalized during the development process.
-
-## Project Purpose
-
-StockWise aims to help retail business owners and managers organize inventory records, monitor product availability, and identify products that require restocking through a centralized web-based system.
+The client uses the API's mobile-client login contract to receive a signed
+bearer token. The token stays in memory for the current desktop session and is
+discarded when the app signs out or closes. Do not put `INTERNAL_API_KEY` or
+`MOBILE_TOKEN_SECRET` in this project.
