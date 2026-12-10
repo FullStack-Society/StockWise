@@ -26,7 +26,12 @@ class SessionStore {
     required String token,
     required String email,
     required String name,
+    required bool rememberMe,
   }) async {
+    if (!rememberMe) {
+      await clearSession();
+      return;
+    }
     await _storage.write(key: _tokenKey, value: token);
     await _storage.write(key: _userKey, value: email);
     await _storage.write(key: _nameKey, value: name);

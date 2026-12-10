@@ -6,6 +6,7 @@ const apiBaseUrl = String.fromEnvironment(
   'STOCKWISE_API_URL',
   defaultValue: 'http://10.0.2.2:8000',
 );
+const _requestTimeout = Duration(seconds: 60);
 
 class ApiException implements Exception {
   const ApiException(this.message, {this.statusCode});
@@ -99,15 +100,16 @@ class ApiClient {
       if (mobileAuth) 'X-StockWise-Client': 'mobile',
     };
     try {
-      final response = await _client
-          .send(
-            http.Request(method, uri)
-              ..headers.addAll(headers)
-              ..body = body == null ? '' : jsonEncode(body),
-          )
-          .timeout(const Duration(seconds: 15));
-      final streamed = await response.stream.bytesToString();
-      final dynamic payload = streamed.isEmpty ? null : jsonDecode(streamed);
+      final response = await http.Response.fromStream(
+        await _client.send(
+          http.Request(method, uri)
+            ..headers.addAll(headers)
+            ..body = body == null ? '' : jsonEncode(body),
+        ),
+      ).timeout(_requestTimeout);
+      final dynamic payload = response.body.isEmpty
+          ? null
+          : jsonDecode(response.body);
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw ApiException(
           _message(payload, response.statusCode),

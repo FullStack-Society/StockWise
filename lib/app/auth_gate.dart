@@ -20,6 +20,7 @@ class _AuthGateState extends State<AuthGate> {
   final _api = ApiClient();
   late final _auth = AuthService(_api, _store);
   bool _loading = true;
+  bool _rememberSession = false;
   String? _token;
   String? _email;
   String? _name;
@@ -42,6 +43,7 @@ class _AuthGateState extends State<AuthGate> {
       return;
     }
     setState(() {
+      _rememberSession = true;
       _token = token;
       _email = email;
       _name = name;
@@ -56,9 +58,15 @@ class _AuthGateState extends State<AuthGate> {
       throw const ApiException('The sign-in response is incomplete.');
     }
     final name = result.name ?? 'StockWise user';
-    await _store.saveSession(token: token, email: email, name: name);
+    await _store.saveSession(
+      token: token,
+      email: email,
+      name: name,
+      rememberMe: result.rememberMe,
+    );
     if (!mounted) return;
     setState(() {
+      _rememberSession = result.rememberMe;
       _token = token;
       _email = email;
       _name = name;
@@ -79,7 +87,9 @@ class _AuthGateState extends State<AuthGate> {
         if (organization.id == savedId) selected = organization;
       }
       selected ??= organizations.length == 1 ? organizations.first : null;
-      if (selected != null) await _store.saveOrganizationId(selected.id);
+      if (selected != null && _rememberSession) {
+        await _store.saveOrganizationId(selected.id);
+      }
       if (mounted) {
         setState(() {
           _organizations = organizations;
@@ -93,6 +103,7 @@ class _AuthGateState extends State<AuthGate> {
         await _store.clearSession();
         if (mounted) {
           setState(() {
+            _rememberSession = false;
             _token = null;
             _email = null;
             _name = null;
@@ -121,7 +132,7 @@ class _AuthGateState extends State<AuthGate> {
   }
 
   Future<void> _selectOrganization(Organization organization) async {
-    await _store.saveOrganizationId(organization.id);
+    if (_rememberSession) await _store.saveOrganizationId(organization.id);
     if (mounted) {
       setState(() {
         _organization = organization;
@@ -143,7 +154,7 @@ class _AuthGateState extends State<AuthGate> {
   }
 
   Future<void> _workspaceChanged() async {
-    await _store.saveOrganizationId(-1);
+    if (_rememberSession) await _store.saveOrganizationId(-1);
     if (!mounted) return;
     await _loadOrganizations();
   }
@@ -152,6 +163,7 @@ class _AuthGateState extends State<AuthGate> {
     await _store.clearSession();
     if (mounted) {
       setState(() {
+        _rememberSession = false;
         _token = null;
         _email = null;
         _name = null;

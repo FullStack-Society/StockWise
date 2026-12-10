@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stockwise_mobile/core/network/api_client.dart';
@@ -8,9 +10,15 @@ import 'package:stockwise_mobile/features/auth/auth_entry_screen.dart';
 import 'package:stockwise_mobile/features/auth/forgot_password_screen.dart';
 import 'package:stockwise_mobile/features/auth/login_screen.dart';
 import 'package:stockwise_mobile/features/inventory/inventory_page.dart';
+import 'package:stockwise_mobile/features/orders/orders_page.dart';
 import 'package:stockwise_mobile/features/users/users_page.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+
+class _TestSessionStore extends SessionStore {
+  @override
+  Future<String> getOrCreateDeviceId() async => 'test-device-id';
+}
 
 void main() {
   testWidgets('Login screen is available before a mobile session exists', (
@@ -32,6 +40,88 @@ void main() {
     expect(find.text('sign in to your StockWise account.'), findsOneWidget);
     expect(find.text('email@gmail.com'), findsOneWidget);
     expect(find.text('Sign in'), findsNWidgets(2));
+    expect(find.text('New to StockWise?\nCreate an account'), findsOneWidget);
+  });
+
+  testWidgets('Remember me is selectable and sent with mobile sign-in', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    Map<String, dynamic>? requestBody;
+    AuthResult? signedIn;
+    final client = MockClient((request) async {
+      requestBody = jsonDecode(request.body) as Map<String, dynamic>;
+      return http.Response(
+        jsonEncode({
+          'access_token': 'test-token',
+          'user': {'email': 'user@example.com', 'name': 'Test User'},
+        }),
+        200,
+        headers: {'content-type': 'application/json'},
+      );
+    });
+    addTearDown(client.close);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LoginScreen(
+          authService: AuthService(
+            ApiClient(client: client),
+            _TestSessionStore(),
+          ),
+          onSignedIn: (result) async {
+            signedIn = result;
+          },
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.byType(Checkbox));
+    await tester.pump();
+    await tester.enterText(
+      find.byType(TextFormField).at(0),
+      'user@example.com',
+    );
+    await tester.enterText(find.byType(TextFormField).at(1), 'password');
+    await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(requestBody?['remember_me'], isTrue);
+    expect(signedIn?.rememberMe, isTrue);
+  });
+
+  testWidgets('Create order is on the right of the date filter row', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: OrdersPage(
+          orders: Future.value(<Map<String, dynamic>>[]),
+          onRefresh: () async {},
+          onCreate: () {},
+          onHistory: () {},
+          onEdit: (_) {},
+          onReceive: (_, _) {},
+          onDelete: (_) {},
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final filterRect = tester.getRect(find.text('Filter dates'));
+    final createRect = tester.getRect(find.text('Create order'));
+    expect(createRect.center.dy, closeTo(filterRect.center.dy, 1));
+    expect(createRect.left, greaterThan(filterRect.right));
   });
 
   testWidgets('Login password can be shown and hidden', (tester) async {

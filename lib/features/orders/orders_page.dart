@@ -78,26 +78,29 @@ class _OrdersPageState extends State<OrdersPage> {
             style: TextStyle(color: AppColors.muted, fontSize: 12),
           ),
           const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
+          Row(
             children: [
               OutlinedButton.icon(
                 onPressed: widget.onHistory,
                 icon: const Icon(Icons.history),
                 label: const Text('History'),
               ),
-              FilledButton.icon(
-                onPressed: widget.onCreate,
-                icon: const Icon(Icons.add),
-                label: const Text('Create order'),
-              ),
-              OutlinedButton.icon(
-                onPressed: _chooseDateRange,
-                icon: const Icon(Icons.date_range_outlined),
-                label: Text(
-                  _dateRange == null
-                      ? 'Filter dates'
-                      : '${_dateRange!.start.month}/${_dateRange!.start.day}–${_dateRange!.end.month}/${_dateRange!.end.day}',
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _chooseDateRange,
+                  icon: const Icon(Icons.date_range_outlined),
+                  label: Text(
+                    _dateRange == null
+                        ? 'Filter dates'
+                        : '${_dateRange!.start.month}/${_dateRange!.start.day}–${_dateRange!.end.month}/${_dateRange!.end.day}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
               ),
               if (_dateRange != null)
@@ -105,6 +108,18 @@ class _OrdersPageState extends State<OrdersPage> {
                   onPressed: () => setState(() => _dateRange = null),
                   child: const Text('Clear'),
                 ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: widget.onCreate,
+                  icon: const Icon(Icons.add),
+                  label: const Text(
+                    'Create order',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 14),

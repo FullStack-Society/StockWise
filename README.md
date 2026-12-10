@@ -1,9 +1,10 @@
 # StockWise Mobile
 
 Flutter client for the StockWise API. Authentication, organization selection,
-and workspace data use the same Express API as StockWise Web. Mobile access
-tokens are kept in Android/iOS secure storage; the private `INTERNAL_API_KEY`
-is never included in the app.
+and workspace data use the same Express API as StockWise Web. When **Remember
+me** is selected, the mobile access token is kept in Android/iOS secure storage
+and remains valid for 30 days. Otherwise it is kept only for the current app
+session. The private `INTERNAL_API_KEY` is never included in the app.
 
 ## Point the app at the API
 
@@ -17,6 +18,9 @@ Build/run the mobile app with the public HTTPS URL of the Render API:
 ```powershell
 flutter run --dart-define=STOCKWISE_API_URL=https://your-service.onrender.com
 ```
+
+The app allows up to 60 seconds for an API request, including the response
+body, so a sleeping Render service has time to start.
 
 For a local API on the Android emulator, the default `http://10.0.2.2:8000`
 address reaches the host machine. The debug Android manifest permits cleartext

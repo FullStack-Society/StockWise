@@ -30,6 +30,7 @@ class _LoginScreenState extends State<LoginScreen> {
   String? _error;
   bool _busy = false;
   bool _passwordVisible = false;
+  bool _rememberMe = false;
   final _googleSignIn = GoogleSignIn.instance;
   late final String _googleNonce = AuthService.createGoogleNonce();
   bool _googleReady = false;
@@ -80,6 +81,7 @@ class _LoginScreenState extends State<LoginScreen> {
       final result = await widget.authService.loginWithGoogle(
         idToken,
         _googleNonce,
+        rememberMe: _rememberMe,
       );
       if (!mounted) return;
       if (result.requiresTwoFactor) {
@@ -123,8 +125,16 @@ class _LoginScreenState extends State<LoginScreen> {
     });
     try {
       final result = _challenge == null
-          ? await widget.authService.login(_email.text, _password.text)
-          : await widget.authService.verifyTwoFactor(_challenge!, _code.text);
+          ? await widget.authService.login(
+              _email.text,
+              _password.text,
+              rememberMe: _rememberMe,
+            )
+          : await widget.authService.verifyTwoFactor(
+              _challenge!,
+              _code.text,
+              rememberMe: _rememberMe,
+            );
       if (!mounted) {
         return;
       }
@@ -256,7 +266,15 @@ class _LoginScreenState extends State<LoginScreen> {
                                   ),
                                   Row(
                                     children: [
-                                      Checkbox(value: false, onChanged: (_) {}),
+                                      Checkbox(
+                                        value: _rememberMe,
+                                        onChanged: _busy
+                                            ? null
+                                            : (value) => setState(
+                                                () => _rememberMe =
+                                                    value ?? false,
+                                              ),
+                                      ),
                                       const Expanded(
                                         child: Text(
                                           'Remember me\nStay signed in for 30 days',
@@ -280,11 +298,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                               ),
                                         child: const Text(
                                           'Forgot password?',
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            decoration:
-                                                TextDecoration.underline,
-                                          ),
+                                          style: TextStyle(fontSize: 12),
                                         ),
                                       ),
                                     ],
@@ -413,7 +427,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                               ),
                                             ),
                                       child: const Text(
-                                        'New to StockWise? Create an account',
+                                        'New to StockWise?\nCreate an account',
                                       ),
                                     ),
                                   ),

@@ -84,6 +84,34 @@ void main() {
     mockClient.close();
   });
 
+  test('manual registration uses the mobile registration endpoint', () async {
+    final mockClient = MockClient((request) async {
+      expect(request.method, 'POST');
+      expect(request.url.path, '/api/auth/register');
+      expect(request.headers['X-StockWise-Client'], 'mobile');
+      expect(jsonDecode(request.body), {
+        'name': 'Taylor Stock',
+        'email': 'taylor@example.com',
+        'password': 'StrongPassword!123',
+      });
+      return http.Response(
+        '{"message":"Check your Gmail inbox for an 8-digit verification code."}',
+        202,
+      );
+    });
+
+    final auth = AuthService(
+      ApiClient(client: mockClient),
+      const SessionStore(),
+    );
+    await auth.register(
+      name: 'Taylor Stock',
+      email: 'Taylor@Example.com',
+      password: 'StrongPassword!123',
+    );
+    mockClient.close();
+  });
+
   test(
     'password reset submits the token through the mobile auth endpoint',
     () async {

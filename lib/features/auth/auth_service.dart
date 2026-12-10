@@ -14,11 +14,18 @@ const googleServerClientId = String.fromEnvironment(
 const googleIosClientId = String.fromEnvironment('GOOGLE_IOS_CLIENT_ID');
 
 class AuthResult {
-  const AuthResult({this.token, this.email, this.name, this.challengeToken});
+  const AuthResult({
+    this.token,
+    this.email,
+    this.name,
+    this.challengeToken,
+    this.rememberMe = true,
+  });
   final String? token;
   final String? email;
   final String? name;
   final String? challengeToken;
+  final bool rememberMe;
   bool get requiresTwoFactor => challengeToken != null;
 }
 
@@ -27,7 +34,11 @@ class AuthService {
   final ApiClient _api;
   final SessionStore _store;
 
-  Future<AuthResult> login(String email, String password) async {
+  Future<AuthResult> login(
+    String email,
+    String password, {
+    bool rememberMe = false,
+  }) async {
     final deviceId = await _store.getOrCreateDeviceId();
     final response = await _api.post(
       '/api/auth/login',
@@ -36,9 +47,10 @@ class AuthService {
         'email': email.trim(),
         'password': password,
         'device_id': deviceId,
+        'remember_me': rememberMe,
       },
     );
-    return _authResult(response);
+    return _authResult(response, rememberMe: rememberMe);
   }
 
   Future<void> register({
@@ -90,7 +102,11 @@ class AuthService {
     );
   }
 
-  Future<AuthResult> verifyTwoFactor(String challengeToken, String code) async {
+  Future<AuthResult> verifyTwoFactor(
+    String challengeToken,
+    String code, {
+    bool rememberMe = false,
+  }) async {
     final deviceId = await _store.getOrCreateDeviceId();
     final response = await _api.post(
       '/api/auth/verify-2fa',
@@ -99,12 +115,17 @@ class AuthService {
         'challenge_token': challengeToken,
         'code': code.trim(),
         'device_id': deviceId,
+        'remember_me': rememberMe,
       },
     );
-    return _authResult(response);
+    return _authResult(response, rememberMe: rememberMe);
   }
 
-  Future<AuthResult> loginWithGoogle(String idToken, String nonce) async {
+  Future<AuthResult> loginWithGoogle(
+    String idToken,
+    String nonce, {
+    bool rememberMe = false,
+  }) async {
     final deviceId = await _store.getOrCreateDeviceId();
     final response = await _api.post(
       '/api/auth/google',
@@ -114,6 +135,7 @@ class AuthService {
         'nonce': nonce,
         'device_id': deviceId,
         'mode': 'login',
+        'remember_me': rememberMe,
       },
     );
     if (response is Map<String, dynamic> &&
@@ -122,7 +144,7 @@ class AuthService {
         'No StockWise account is linked to this Google account. Register on StockWise web first.',
       );
     }
-    return _authResult(response);
+    return _authResult(response, rememberMe: rememberMe);
   }
 
   Future<AuthResult?> googleLoginOrRegistrationRequired(
@@ -172,7 +194,7 @@ class AuthService {
         .replaceAll('=', '');
   }
 
-  AuthResult _authResult(dynamic response) {
+  AuthResult _authResult(dynamic response, {bool rememberMe = true}) {
     if (response is! Map<String, dynamic>) {
       throw const ApiException(
         'The server returned an unexpected sign-in response.',
@@ -181,6 +203,7 @@ class AuthService {
     if (response['two_factor_required'] == true) {
       return AuthResult(
         challengeToken: response['challenge_token']?.toString(),
+        rememberMe: rememberMe,
       );
     }
     final user = response['user'];
@@ -194,6 +217,7 @@ class AuthService {
       token: token,
       email: user['email']?.toString(),
       name: user['name']?.toString() ?? 'StockWise user',
+      rememberMe: rememberMe,
     );
   }
 
