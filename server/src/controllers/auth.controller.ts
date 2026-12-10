@@ -183,6 +183,7 @@ async function loginResponse(
   config: AppConfig,
   req: Request,
   account: Account,
+  rememberMe = false,
 ) {
   if (await mfaEnabled(pool, account.email)) {
     const challengeToken = await createMfaChallenge(pool, account.email);
@@ -195,9 +196,10 @@ async function loginResponse(
     access_token: await issueMobileAccessToken(
       config.mobileTokenSecret,
       account.email,
+      rememberMe,
     ),
     token_type: "Bearer",
-    expires_in: 7 * 24 * 60 * 60,
+    expires_in: (rememberMe ? 30 : 7) * 24 * 60 * 60,
   };
 }
 
@@ -725,7 +727,11 @@ export function createAuthController(
                 `${code}\n\n` +
                 "This code expires in 10 minutes. Your StockWise password is separate from your Gmail password.",
             });
-          } catch {
+          } catch (error) {
+            console.error(
+              "[StockWise Node API] Registration verification email delivery failed:",
+              error instanceof Error ? error.message : "Unknown SMTP error",
+            );
             throw unavailable(
               "Unable to send a StockWise registration verification email.",
             );
@@ -808,7 +814,11 @@ export function createAuthController(
                   `${code}\n\n` +
                   "This code expires in 10 minutes. Your StockWise password is separate from your Gmail password.",
               });
-            } catch {
+            } catch (error) {
+              console.error(
+                "[StockWise Node API] Registration verification email delivery failed:",
+                error instanceof Error ? error.message : "Unknown SMTP error",
+              );
               throw unavailable(
                 "Unable to send a StockWise registration verification email.",
               );
@@ -910,7 +920,13 @@ export function createAuthController(
         if (!user || user.is_deleted || !passwordValid) {
           throw new HttpError(401, "Invalid email or password.");
         }
-        const response = await loginResponse(pool, config, req, user);
+        const response = await loginResponse(
+          pool,
+          config,
+          req,
+          user,
+          request.remember_me,
+        );
         if (response.user) {
           await queueLoginAlert(pool, user.email, request.device_id);
         }
@@ -951,11 +967,12 @@ export function createAuthController(
         ? {
             ...result,
             access_token: await issueMobileAccessToken(
-      config.mobileTokenSecret,
-      account.email,
-    ),
+              config.mobileTokenSecret,
+              account.email,
+              request.remember_me,
+            ),
             token_type: "Bearer",
-            expires_in: 7 * 24 * 60 * 60,
+            expires_in: (request.remember_me ? 30 : 7) * 24 * 60 * 60,
           }
         : result;
       res.json(response);
@@ -1011,7 +1028,13 @@ export function createAuthController(
         if (error instanceof HttpError) throw error;
         throw unavailable("Unable to sign in with Google right now.");
       }
-      const response = await loginResponse(pool, config, req, account);
+      const response = await loginResponse(
+        pool,
+        config,
+        req,
+        account,
+        request.remember_me,
+      );
       if (response.user) {
         await queueLoginAlert(pool, account.email, request.device_id);
       }

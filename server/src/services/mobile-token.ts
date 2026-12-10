@@ -2,8 +2,6 @@ import { SignJWT, jwtVerify } from "jose";
 
 const issuer = "stockwise-api";
 const audience = "stockwise-mobile";
-const lifetime = "7d";
-
 function key(secret: string): Uint8Array {
   return new TextEncoder().encode(secret);
 }
@@ -11,6 +9,7 @@ function key(secret: string): Uint8Array {
 export async function issueMobileAccessToken(
   secret: string,
   email: string,
+  rememberMe = false,
 ): Promise<string> {
   const normalizedEmail = email.trim().toLowerCase();
   return new SignJWT({ email: normalizedEmail, token_use: "mobile_access" })
@@ -19,7 +18,7 @@ export async function issueMobileAccessToken(
     .setIssuer(issuer)
     .setAudience(audience)
     .setIssuedAt()
-    .setExpirationTime(lifetime)
+    .setExpirationTime(rememberMe ? "30d" : "7d")
     .sign(key(secret));
 }
 

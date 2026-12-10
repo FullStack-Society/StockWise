@@ -24,6 +24,10 @@ create a parallel schema or run destructive migrations.
 
 For production, run `npm run build` and `npm start`. The server provisions the
 initial owner on startup only when the database does not already contain one.
+When deployed on Render, set the SMTP variables in the service's Environment
+settings; a local `.env` file is not deployed with the service. With Gmail, use
+`smtp.gmail.com`, port `587`, the full sender address, and a Gmail app password
+(not the account password).
 
 ## Source layout
 

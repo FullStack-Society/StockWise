@@ -43,6 +43,7 @@ export const loginSchema = z.object({
   ),
   password: z.string().min(1).max(128),
   device_id: deviceIdSchema,
+  remember_me: z.boolean().default(false),
 });
 
 export const registrationSchema = z.object({
@@ -69,6 +70,7 @@ export const googleCredentialSchema = z.object({
   nonce: z.string().min(16).max(128),
   device_id: deviceIdSchema,
   mode: z.enum(["login", "register"]).default("login"),
+  remember_me: z.boolean().default(false),
 });
 
 export const googleCodeExchangeSchema = z.object({
@@ -115,6 +117,7 @@ export const twoFactorLoginSchema = z.object({
   challenge_token: z.string().min(32).max(256),
   code: z.string().min(6).max(32),
   device_id: deviceIdSchema,
+  remember_me: z.boolean().default(false),
 });
 
 export type LoginInput = z.input<typeof loginSchema>;
